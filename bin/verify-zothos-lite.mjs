@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 
-const BASE = (process.env.ZOTHOS_BASE_URL || 'http://127.0.0.1:8145').replace(/\/+$/, '');
+let BASE = (process.env.ZOTHOS_BASE_URL || 'http://127.0.0.1:8145').replace(/\/+$/, '');
 const OUT_DIR = process.env.ZOTHOS_VERIFY_OUT || '/tmp/zothos-lite-verify';
 const CAPTURE_SCRIPT = process.env.ZOTHOS_CAPTURE_SCRIPT
   || path.join(os.homedir(), '.gemini/config/skills/ui-verification-loop/scripts/capture.mjs');
@@ -566,14 +566,51 @@ function checkOsCliAndHygiene() {
 // ── main ───────────────────────────────────────────────────────────────────
 (async () => {
   const started = Date.now();
+  let ephemeralServer = null;
+  let ephemeralLogs = '';
+
+  // Auto-spawn an ephemeral server.js when the default live server (:8145) is not running
+  // (e.g. during git pre-push hooks or standalone CI runs).
+  const probe = await getJson(`${BASE}/api/status`, 1500);
+  if (!(probe.status === 200 && probe.body?.ok === true) && !process.env.ZOTHOS_BASE_URL) {
+    const port = await freePort();
+    BASE = `http://127.0.0.1:${port}`;
+    console.log(`Live server not listening on default :8145 — spawning ephemeral server.js on :${port}`);
+    ephemeralServer = spawn(process.execPath, ['server.js'], {
+      cwd: ROOT,
+      env: { ...process.env, PORT: String(port) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    ephemeralServer.stdout.on('data', (d) => { ephemeralLogs += d; });
+    ephemeralServer.stderr.on('data', (d) => { ephemeralLogs += d; });
+
+    let ready = false;
+    for (let i = 0; i < 60 && !ready; i++) {
+      const p = await getJson(`${BASE}/api/status`, 1500);
+      if (p.status === 200 && p.body?.ok === true) ready = true;
+      else await sleep(250);
+    }
+    if (!ready) {
+      throw new Error(`Ephemeral server.js failed to start on :${port}: ${ephemeralLogs.slice(-400)}`);
+    }
+  }
+
   console.log(`ZothOS-Lite v1.2 verification harness`);
   console.log(`base=${BASE}  out=${OUT_DIR}  capture=${CAPTURE_SCRIPT}`);
 
-  await checkContracts();
-  await checkGuardrailBypass();
-  await checkLiveUi();
-  checkCaptureTool();
-  checkOsCliAndHygiene();
+  try {
+    await checkContracts();
+    await checkGuardrailBypass();
+    await checkLiveUi();
+    checkCaptureTool();
+    checkOsCliAndHygiene();
+  } finally {
+    if (ephemeralServer) {
+      try { ephemeralServer.kill('SIGTERM'); } catch { /* ignore */ }
+      await sleep(200);
+      try { ephemeralServer.kill('SIGKILL'); } catch { /* ignore */ }
+    }
+  }
 
   const secs = ((Date.now() - started) / 1000).toFixed(1);
   section('Summary');
