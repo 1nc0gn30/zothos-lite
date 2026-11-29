@@ -380,6 +380,44 @@ async function checkGuardrailBypass() {
 }
 
 // ── 3. Live Desktop UI rendering + exact-viewport overflow ─────────────────
+// ── Fleet HTTP baseline (audit #162) ───────────────────────────────────────
+async function checkFleetHeaders() {
+  section('Fleet HTTP baseline — nosniff/CSP/CORS/POST-gate (ephemeral or live base)');
+
+  const head = async (path, origin) => {
+    const res = await fetch(`${BASE}${path}`, {
+      headers: origin ? { Origin: origin } : {},
+      signal: AbortSignal.timeout(8000),
+    });
+    return { status: res.status, headers: res.headers };
+  };
+
+  const h = await head('/api/status', 'http://127.0.0.1:3000');
+  record('nosniff + no-referrer + frame-ancestors on JSON API, XFO absent',
+    h.status === 200
+    && h.headers.get('x-content-type-options') === 'nosniff'
+    && (h.headers.get('content-security-policy') || '').includes('frame-ancestors')
+    && h.headers.get('referrer-policy') === 'no-referrer'
+    && h.headers.get('x-frame-options') === null,
+    `status=${h.status}`);
+  record('loopback Origin reflected with Vary, evil Origin omitted',
+    h.headers.get('access-control-allow-origin') === 'http://127.0.0.1:3000'
+    && h.headers.get('vary') === 'Origin'
+    && (await head('/api/status', 'https://evil.example')).headers.get('access-control-allow-origin') === null,
+    '');
+  record('cross-origin POST rejected with 403 + fleet headers',
+    await (async () => {
+      const res = await fetch(`${BASE}/api/terminal/exec`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+        body: JSON.stringify({ command: 'echo pwned' }),
+        signal: AbortSignal.timeout(8000),
+      });
+      return res.status === 403 && res.headers.get('x-content-type-options') === 'nosniff';
+    })(),
+    '');
+}
+
 async function checkLiveUi() {
   section('3/4  Live Desktop UI telemetry + exact viewport overflow');
 
@@ -600,6 +638,7 @@ function checkOsCliAndHygiene() {
 
   try {
     await checkContracts();
+    await checkFleetHeaders();
     await checkGuardrailBypass();
     await checkLiveUi();
     checkCaptureTool();

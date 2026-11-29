@@ -8,6 +8,15 @@
 (function () {
   'use strict';
 
+  // Shared HTML escaper for untrusted interpolation (provider names,
+  // model ids, filter text, file names). Top-level so every renderer
+  // in this IIFE can use it.
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
   // =========================================================================
   // 0. SAFE CLIPBOARD & CLIENT-SIDE DOWNLOAD HELPERS (ZERO EXCEPTIONS)
   // =========================================================================
@@ -406,11 +415,11 @@
 
     function renderChips() {
       const totalCurated = countCuratedModels();
-      const allChip = `<button type="button" class="prov-chip ${providerFilter === 'all' ? 'is-active' : ''}" data-provider="all">All 8 Providers (${totalCurated})</button>`;
+      const allChip = `<button type="button" class="prov-chip ${providerFilter === 'all' ? 'is-active' : ''}" data-provider="all">All 8 Providers (${Number(totalCurated) || 0})</button>`;
       const eachChip = Object.entries(AI_PROVIDERS)
         .map(([id, p]) => {
           const count = id === 'openrouter' && liveOpenRouterModels.length > 0 ? liveOpenRouterModels.length : p.models.length;
-          return `<button type="button" class="prov-chip ${providerFilter === id ? 'is-active' : ''}" data-provider="${id}">${p.name} (${count})</button>`;
+          return `<button type="button" class="prov-chip ${providerFilter === id ? 'is-active' : ''}" data-provider="${escapeHtml(id)}">${escapeHtml(p.name)} (${Number(count) || 0})</button>`;
         })
         .join('');
       chipsContainer.innerHTML = allChip + eachChip;
@@ -449,17 +458,18 @@
           const optsHtml = filtered
             .map((m) => {
               const val = `${pid}::${m}`;
+        const safeVal = val.replace(/"/g, '&quot;');
               const isSel = pid === activeProvider && m === activeModel ? 'selected' : '';
               const star = pid === 'hermes' && m === 'deepseek-flash' ? ' ★ Recommended Cloud' : (pid === 'ollama' && m === 'qwen2.5-coder:7b' ? ' ★ Recommended Local' : '');
-              return `<option value="${val}" ${isSel}>[${prov.name}] ${m}${star}</option>`;
+              return `<option value="${safeVal}" ${isSel}>[${escapeHtml(prov.name)}] ${escapeHtml(m)}${star}</option>`;
             })
             .join('');
-          groups.push(`<optgroup label="${prov.name} (${filtered.length} models)">${optsHtml}</optgroup>`);
+          groups.push(`<optgroup label="${escapeHtml(prov.name)} (${filtered.length} models)">${optsHtml}</optgroup>`);
         }
       }
 
       if (optionCount === 0) {
-        modelSelect.innerHTML = `<option value="">No models matching "${filterStr}"</option>`;
+        modelSelect.innerHTML = `<option value="">No models matching "${escapeHtml(filterStr)}"</option>`;
         if (visibleCountEl) visibleCountEl.textContent = '0';
         return;
       }
@@ -931,7 +941,7 @@
           .map(
             (f) => `
           <div style="display:flex; justify-content:space-between; padding:4px 8px; background:var(--bg-card-subtle); border:1px solid var(--border-bold); margin-bottom:4px; font-size:12px; font-family:var(--font-mono);">
-            <span>${f.name}</span>
+            <span>${escapeHtml(f.name)}</span>
             <span>${(f.size / 1024).toFixed(2)} KB</span>
           </div>`
           )
@@ -1526,7 +1536,7 @@
       if (metaDisplay) {
         const ramMb = ((currentImg.width * currentImg.height * 4) / (1024 * 1024)).toFixed(1);
         metaDisplay.innerHTML = `
-          <span><strong>File:</strong> ${imgName}</span>
+          <span><strong>File:</strong> ${escapeHtml(imgName)}</span>
           <span><strong>Res:</strong> ${currentImg.width} × ${currentImg.height}</span>
           <span><strong>RAM:</strong> ~${ramMb} MB</span>
           <span><strong>Mode:</strong> ${isBayerDither ? '1-Bit Bayer 8×8' : 'Standard'} · ${Math.round(scale * 100)}%</span>

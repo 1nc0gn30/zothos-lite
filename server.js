@@ -473,24 +473,76 @@ function buildSnapshot() {
   };
 }
 
-function sendJson(res, status, obj) {
+function isLoopbackOrigin(origin) {
+  if (typeof origin !== 'string' || origin === '') return false;
+  const m = /^https?:\/\/(\[[^\]]+\]|[^/:?#]+)(?::\d+)?(?:\/|$)/.exec(origin.trim());
+  if (!m) return false;
+  const host = m[1].toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+}
+
+// Fleet baseline: loopback-only CORS (never `*` — endpoints post to X,
+// move Vaelor, and exec inside the VM), nosniff + frame-ancestors.
+// No X-Frame-Options: would blank the :3000 studio iframe embed.
+function fleetHeaders(req) {
+  const headers = {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy':
+      "frame-ancestors 'self' http://127.0.0.1:* http://localhost:*",
+  };
+  const origin = (req.headers.origin || '').trim();
+  if (isLoopbackOrigin(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+  headers['Access-Control-Allow-Methods'] = 'GET,POST,OPTIONS';
+  headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
+  return headers;
+}
+
+function sendJson(req, res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
+    ...fleetHeaders(req)
   });
   res.end(body);
 }
 
-function readJsonBody(req) {
+function denyCrossOrigin(req, res) {
+  const origin = req.headers.origin;
+  if (origin && !isLoopbackOrigin(origin)) {
+    sendJson(req, res, 403, { ok: false, error: 'Cross-origin request blocked.' });
+    req.socket?.destroy?.();
+    return true;
+  }
+  return false;
+}
+
+function readJsonBody(req, maxBytes = 1048576) {
+  // Never rejects: call sites await without try/catch, so a rejection would
+  // become an unhandled rejection (process crash on modern Node). Oversize
+  // bodies are destroyed mid-stream (memory stays bounded) and parse as
+  // empty, exactly like malformed bodies already do; routes then apply
+  // their defaults or 400 on missing fields.
   return new Promise((resolve) => {
+    let size = 0;
     let raw = '';
-    req.on('data', (c) => { raw += c; });
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    req.on('data', (c) => {
+      if (settled) return;
+      size += c.length;
+      if (size > maxBytes) { try { req.socket?.destroy?.(); } catch (_) {} done({}); return; }
+      raw += c;
+    });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try { resolve(raw ? JSON.parse(raw) : {}); } catch (_e) { resolve({}); }
     });
+    req.on('error', () => done({}));
   });
 }
 
@@ -513,20 +565,22 @@ const MIME_TYPES = {
 
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
-    return sendJson(res, 200, { ok: true });
+    res.writeHead(204, fleetHeaders(req));
+    return res.end();
   }
+  if (req.method === 'POST' && denyCrossOrigin(req, res)) return;
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = urlObj.pathname;
 
   if (pathname === '/api/status' && req.method === 'GET') {
-    return sendJson(res, 200, buildSnapshot());
+    return sendJson(req, res, 200, buildSnapshot());
   }
 
   // Live hardware telemetry (hwmon/coretemp). Reports real sensors or explicit nulls — never invented values.
   if (pathname === '/api/thermals' && req.method === 'GET') {
     const ceiling = Number(urlObj.searchParams.get('maxTemp')) || 76.0;
     const thermals = readHostHardwareThermals(ceiling);
-    return sendJson(res, 200, { ok: true, source: 'host-hwmon', host: os.hostname(), ...thermals });
+    return sendJson(req, res, 200, { ok: true, source: 'host-hwmon', host: os.hostname(), ...thermals });
   }
 
   if (pathname === '/api/system-status' && req.method === 'GET') {
@@ -555,7 +609,7 @@ const server = http.createServer(async (req, res) => {
     const memUsedMb = memTotalMb - memFreeMb;
     const isoV12 = path.join(__dirname, 'vm', 'zothos-lite-1.2-amd64.iso');
     const isoPath = fs.existsSync(isoV12) ? isoV12 : path.join(__dirname, 'vm', 'zothos-lite-1.0-amd64.iso');
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       absoluteGuard: { throttleC: ABSOLUTE_THROTTLE_C, pauseC: ABSOLUTE_PAUSE_C, enforced: 'server-side' },
       host: os.hostname(),
@@ -591,7 +645,7 @@ const server = http.createServer(async (req, res) => {
     const mode = body.mode === 'LUKS_PERSIST' ? 'LUKS_PERSIST' : 'RAM_TMPFS';
     const found = OPTIONAL_PULLABLE_TOOLS.find((t) => t.id === toolId);
     if (!found) {
-      return sendJson(res, 404, { ok: false, error: `Unknown optional tool: ${toolId}` });
+      return sendJson(req, res, 404, { ok: false, error: `Unknown optional tool: ${toolId}` });
     }
     const state = loadState();
     state.pulledTools = state.pulledTools || {};
@@ -600,7 +654,7 @@ const server = http.createServer(async (req, res) => {
       pulledAt: new Date().toISOString()
     };
     saveState(state);
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       action: 'PULLED',
       toolId,
@@ -617,7 +671,7 @@ const server = http.createServer(async (req, res) => {
       delete state.pulledTools[toolId];
       saveState(state);
     }
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       action: 'PURGED',
       toolId,
@@ -630,14 +684,14 @@ const server = http.createServer(async (req, res) => {
     const daemonId = String(body.daemonId || '').trim();
     const found = ZOTHOS_DAEMONS.find((d) => d.id === daemonId);
     if (!found) {
-      return sendJson(res, 404, { ok: false, error: `Unknown daemon: ${daemonId}` });
+      return sendJson(req, res, 404, { ok: false, error: `Unknown daemon: ${daemonId}` });
     }
     const state = loadState();
     state.daemonStates = state.daemonStates || {};
     const cur = daemonId in state.daemonStates ? Boolean(state.daemonStates[daemonId]) : found.defaultRunning;
     state.daemonStates[daemonId] = !cur;
     saveState(state);
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       daemonId,
       running: state.daemonStates[daemonId],
@@ -661,7 +715,7 @@ const server = http.createServer(async (req, res) => {
       const randBytes = crypto.randomBytes(3);
       state.amnesiaConfig.spoofedMac = `02:42:ac:${randBytes[0].toString(16).padStart(2, '0')}:${randBytes[1].toString(16).padStart(2, '0')}:${randBytes[2].toString(16).padStart(2, '0')}`;
       saveState(state);
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         panicWiped: true,
         message: 'sdmem -fllv completed: All volatile RAM_TMPFS packages & session keys zeroed; MAC rotated.',
@@ -673,14 +727,14 @@ const server = http.createServer(async (req, res) => {
       const randBytes = crypto.randomBytes(3);
       state.amnesiaConfig.spoofedMac = `02:42:ac:${randBytes[0].toString(16).padStart(2, '0')}:${randBytes[1].toString(16).padStart(2, '0')}:${randBytes[2].toString(16).padStart(2, '0')}`;
       saveState(state);
-      return sendJson(res, 200, { ok: true, snapshot: buildSnapshot() });
+      return sendJson(req, res, 200, { ok: true, snapshot: buildSnapshot() });
     }
 
     if (key in state.amnesiaConfig && typeof state.amnesiaConfig[key] === 'boolean') {
       state.amnesiaConfig[key] = !state.amnesiaConfig[key];
       saveState(state);
     }
-    return sendJson(res, 200, { ok: true, snapshot: buildSnapshot() });
+    return sendJson(req, res, 200, { ok: true, snapshot: buildSnapshot() });
   }
 
   if (pathname === '/api/security/scan' && req.method === 'POST') {
@@ -726,7 +780,7 @@ const server = http.createServer(async (req, res) => {
     const encrypted = Buffer.concat([cipher.update(input || 'EMPTY', 'utf8'), cipher.final()]);
     const authTag = cipher.getAuthTag();
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       clean: findings.length === 0,
       findingsCount: findings.length,
@@ -806,7 +860,7 @@ const server = http.createServer(async (req, res) => {
     const sendBlk = l1RelayResult?.sendBlock || l1RelayResult?.result?.sendBlock || null;
     const recvBlk = l1RelayResult?.receiveBlock || l1RelayResult?.result?.receiveBlock || null;
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       txPayload,
       workNonce,
@@ -852,7 +906,7 @@ const server = http.createServer(async (req, res) => {
     const afterHash = crypto.createHash('sha256').update(sanitized).digest('hex');
     const blake2bHash = crypto.createHash('blake2b512').update(sanitized).digest('hex').slice(0, 64);
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       strippedCount: strippedFields.length,
       strippedFields,
@@ -993,7 +1047,7 @@ const server = http.createServer(async (req, res) => {
       }
     } catch (_e) {}
 
-    return sendJson(res, 200, { ok: true, vaelor, civ, thermals });
+    return sendJson(req, res, 200, { ok: true, vaelor, civ, thermals });
   }
 
   if (pathname === '/api/vaelor/dashboard' && req.method === 'GET') {
@@ -1018,7 +1072,7 @@ const server = http.createServer(async (req, res) => {
         .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.thermals) nodeThermals = d.thermals; }).catch(() => {})
     ]);
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       absoluteGuard: localThermals.absoluteGuard,
       online: Boolean(expData && expData.ok),
@@ -1063,7 +1117,7 @@ const server = http.createServer(async (req, res) => {
       ? preThermals.packageTempC : null;
 
     if (measuredC !== null && measuredC >= ABSOLUTE_PAUSE_C) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         throttled: true,
         governorAction: 'PAUSED_ABSOLUTE_THERMAL_GUARD',
@@ -1078,7 +1132,7 @@ const server = http.createServer(async (req, res) => {
     const maxTempC = inThrottleBand ? Math.min(requestedCeilingC, ABSOLUTE_THROTTLE_C) : requestedCeilingC;
 
     if (inThrottleBand) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         throttled: true,
         governorAction: 'THROTTLED_ABSOLUTE_THERMAL_GUARD',
@@ -1090,7 +1144,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (preThermals.throttled && !body.force) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         throttled: true,
         governorAction: 'PAUSED_COOLING_GUARD',
@@ -1116,7 +1170,7 @@ const server = http.createServer(async (req, res) => {
           for (let c = 0; c < 16; c++) line += String.fromCharCode(0x2800 + sigBuf[(r * 16 + c) % sigBuf.length]);
           rows.push(line + ' │');
         }
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           ...d,
           thermals: d.thermals || readHostHardwareThermals(maxTempC),
           brailleSeal: ['┌──[ED25519 SEAL]──┐', ...rows, '└──[RFC-8032 BFT]──┘'].join('\n')
@@ -1124,7 +1178,7 @@ const server = http.createServer(async (req, res) => {
       }
     } catch (_e) {}
 
-    return sendJson(res, 503, { ok: false, error: 'Vaelor L1 RPC (:8140) unreachable' });
+    return sendJson(req, res, 503, { ok: false, error: 'Vaelor L1 RPC (:8140) unreachable' });
   }
 
   if (pathname === '/api/vaelor/verify-block' && req.method === 'POST') {
@@ -1139,10 +1193,10 @@ const server = http.createServer(async (req, res) => {
       });
       if (resp.ok) {
         const d = await resp.json();
-        return sendJson(res, 200, d);
+        return sendJson(req, res, 200, d);
       }
     } catch (_e) {}
-    return sendJson(res, 404, { ok: false, error: 'Block not found on Vaelor L1' });
+    return sendJson(req, res, 404, { ok: false, error: 'Block not found on Vaelor L1' });
   }
 
   if (pathname === '/api/vaelor/multisig' && req.method === 'POST') {
@@ -1156,10 +1210,10 @@ const server = http.createServer(async (req, res) => {
         signal: AbortSignal.timeout(3500)
       });
       if (resp.ok) {
-        return sendJson(res, 200, await resp.json());
+        return sendJson(req, res, 200, await resp.json());
       }
     } catch (_e) {}
-    return sendJson(res, 400, { ok: false, error: 'Multisig action failed' });
+    return sendJson(req, res, 400, { ok: false, error: 'Multisig action failed' });
   }
 
   // ---------------------------------------------------------------------------
@@ -1271,7 +1325,7 @@ const server = http.createServer(async (req, res) => {
       } catch (_e) {}
     }
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       kokoro: {
         online: kokoroOnline,
@@ -1390,7 +1444,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === '/api/cot/state' && req.method === 'GET') {
-    return sendJson(res, 200, buildCotStats());
+    return sendJson(req, res, 200, buildCotStats());
   }
 
   if (pathname === '/api/cot/pin' && req.method === 'POST') {
@@ -1410,7 +1464,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
     saveCotState();
-    return sendJson(res, 200, buildCotStats());
+    return sendJson(req, res, 200, buildCotStats());
   }
 
   if (pathname === '/api/cot/clear' && req.method === 'POST') {
@@ -1441,7 +1495,7 @@ const server = http.createServer(async (req, res) => {
       }
     ];
     saveCotState();
-    return sendJson(res, 200, buildCotStats());
+    return sendJson(req, res, 200, buildCotStats());
   }
 
   if (pathname === '/api/cot/recall' && req.method === 'POST') {
@@ -1455,7 +1509,7 @@ const server = http.createServer(async (req, res) => {
       const blob = `${n.prompt} ${n.steps?.recall || ''} ${n.steps?.deduction || ''} ${n.steps?.synthesis || ''}`.toLowerCase();
       return !q || blob.includes(q) || terms.some((t) => blob.includes(t));
     });
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       query: q,
       matchedFacts,
@@ -1653,7 +1707,7 @@ const server = http.createServer(async (req, res) => {
               cotState.nodes = vmData.cotState.nodes || cotState.nodes;
               saveCotState();
             }
-            return sendJson(res, 200, vmData);
+            return sendJson(req, res, 200, vmData);
           }
         }
       } catch (_vmErr) {}
@@ -1726,7 +1780,7 @@ const server = http.createServer(async (req, res) => {
 
     const visemeData = buildVisemeTimeline(cleanSpeech);
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       provider: usedProvider,
       model: usedModel,
@@ -1816,7 +1870,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (!wavBuffer || wavBuffer.length < 100) {
-      return sendJson(res, 503, { ok: false, error: 'Kokoro ONNX server unreachable on :9394' });
+      return sendJson(req, res, 503, { ok: false, error: 'Kokoro ONNX server unreachable on :9394' });
     }
 
     // Play on connected PipeWire / ALSA speakers so user hears Kokoro immediately
@@ -1846,7 +1900,7 @@ const server = http.createServer(async (req, res) => {
         const hr = await fetch('http://10.0.2.2:8145/api/audio/devices', { signal: AbortSignal.timeout(2500) });
         if (hr.ok) {
           const hd = await hr.json();
-          return sendJson(res, 200, hd);
+          return sendJson(req, res, 200, hd);
         }
       } catch (_e) {}
     }
@@ -1864,7 +1918,7 @@ const server = http.createServer(async (req, res) => {
       { id: 'bt-rayban', name: 'Bluetooth HFP / Meta Ray-Ban Smart Glasses Mic', type: 'bluetooth', active: audioState.selectedSource === 'bt-rayban' }
     ];
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       engine: 'PipeWire 1.4.2 Pro-Audio Duplex + ALSA HDA Intel PCH',
       selectedSink: audioState.selectedSink,
@@ -1885,7 +1939,7 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify({ ...body, _fromVm: true }),
           signal: AbortSignal.timeout(3000)
         });
-        if (hr.ok) return sendJson(res, 200, await hr.json());
+        if (hr.ok) return sendJson(req, res, 200, await hr.json());
       } catch (_e) {}
     }
     if (body.sink) audioState.selectedSink = String(body.sink);
@@ -1896,7 +1950,7 @@ const server = http.createServer(async (req, res) => {
       const env = { ...process.env, XDG_RUNTIME_DIR: '/run/user/1000' };
       exec(`wpctl set-volume @DEFAULT_AUDIO_SINK@ ${(vol / 100).toFixed(2)} 2>/dev/null; amixer -c 0 sset Master ${vol}% unmute 2>/dev/null`, { env }, () => {});
     }
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       selectedSink: audioState.selectedSink,
       selectedSource: audioState.selectedSource,
@@ -1914,7 +1968,7 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify({ ...body, _fromVm: true }),
           signal: AbortSignal.timeout(8000)
         });
-        if (hr.ok) return sendJson(res, 200, await hr.json());
+        if (hr.ok) return sendJson(req, res, 200, await hr.json());
       } catch (_e) {}
     }
     const sink = body.sink || audioState.selectedSink || 'ALL';
@@ -1934,7 +1988,7 @@ const server = http.createServer(async (req, res) => {
         playWavOnConnectedSpeakers(tmpWav, sink);
       }
     } catch (_e) {}
-    return sendJson(res, 200, { ok: true, sink, message: `Played Kokoro speaker check on sink [${sink}]` });
+    return sendJson(req, res, 200, { ok: true, sink, message: `Played Kokoro speaker check on sink [${sink}]` });
   }
 
   if (pathname === '/api/audio/listen' && req.method === 'POST') {
@@ -1948,7 +2002,7 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify({ ...body, _fromVm: true }),
           signal: AbortSignal.timeout(14000)
         });
-        if (hr.ok) return sendJson(res, 200, await hr.json());
+        if (hr.ok) return sendJson(req, res, 200, await hr.json());
       } catch (_e) {}
     }
 
@@ -2009,7 +2063,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       ? sttResult.transcript.trim()
       : (body.fallbackPrompt || '');
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       source: sourceId,
       durationSec,
@@ -2051,7 +2105,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         consoleTail = raw.slice(-3200);
       } catch (_e) {}
     }
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       running,
       pid,
@@ -2072,7 +2126,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     const cmd = String(body.command || 'zoth-lite-pkg status').trim();
     const serialSock = '/tmp/zothos-lite-serial.sock';
     if (!fs.existsSync(serialSock)) {
-      return sendJson(res, 503, { ok: false, error: 'QEMU/KVM VM serial socket is offline.' });
+      return sendJson(req, res, 503, { ok: false, error: 'QEMU/KVM VM serial socket is offline.' });
     }
     const output = await new Promise((resolve) => {
       let buf = '';
@@ -2089,7 +2143,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         resolve(buf);
       }, 650);
     });
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       command: cmd,
       output: output.replace(/\r/g, '').trim()
@@ -2125,7 +2179,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       : (fs.existsSync('/usr/bin/xterm') ? '/usr/bin/xterm' : null);
 
     if (!konsoleBin) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: false,
         launched: false,
         message: 'Native /usr/bin/konsole binary not found; using embedded Zoth Konsole PTY.'
@@ -2168,7 +2222,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       });
       child.unref();
 
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         launched: true,
         binary: konsoleBin,
@@ -2177,7 +2231,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         message: `[KDE KONSOLE 25.04] Spawned native window (PID ${child.pid}) at ${targetCwd} on DISPLAY=${process.env.DISPLAY || ':0'}`
       });
     } catch (err) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: false,
         launched: false,
         message: `Konsole launch error: ${err.message}`
@@ -2246,7 +2300,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     } catch (_e) {}
 
     const sorted = Array.from(matches).sort().slice(0, 32);
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       token: lastToken,
       matches: sorted
@@ -2298,10 +2352,10 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         });
         const cleaned = vmOut.replace(/\r/g, '').trim();
         if (cleaned) {
-          return sendJson(res, 200, { ok: true, command: rawCmd, output: `[KVM GUEST Linux 6.12 ttyS0]\n${cleaned}`, snapshot: snap });
+          return sendJson(req, res, 200, { ok: true, command: rawCmd, output: `[KVM GUEST Linux 6.12 ttyS0]\n${cleaned}`, snapshot: snap });
         }
       }
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: `[KVM GUEST Linux 6.12.107+deb13-amd64]\nLinux zothos-lite-ram 6.12.107+deb13-amd64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux\noverlayfs on / type overlay (rw,relatime,lowerdir=/mnt/lower,upperdir=/mnt/upper/upper,workdir=/mnt/upper/work)`,
@@ -2339,7 +2393,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         '║  • zoth-hexstrike --audit    • zoth-vaelor-coldsign     • zoth-lite-pkg list ║',
         '╚══════════════════════════════════════════════════════════════════════════════╝'
       ].join('\n');
-      return sendJson(res, 200, { ok: true, command: rawCmd, output: out, cwd: global.zothTerminalCwd || __dirname, snapshot: snap });
+      return sendJson(req, res, 200, { ok: true, command: rawCmd, output: out, cwd: global.zothTerminalCwd || __dirname, snapshot: snap });
     }
 
     if (base === 'zoth-cot' || base === 'cot') {
@@ -2373,7 +2427,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         ].join('\n')),
         '╚══════════════════════════════════════════════════════════════════════════════╝'
       ].join('\n');
-      return sendJson(res, 200, { ok: true, command: rawCmd, output: treeLines, cwd: global.zothTerminalCwd || __dirname, snapshot: snap });
+      return sendJson(req, res, 200, { ok: true, command: rawCmd, output: treeLines, cwd: global.zothTerminalCwd || __dirname, snapshot: snap });
     }
 
     if (base === 'man' || base === 'docs') {
@@ -2443,13 +2497,13 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         '  • man zoth-promptmaster     • man zoth-vaelor-coldsign  • man zoth-neuro-stdp',
         '  • man zoth-webmcp-audit     • man zoth-tor-guard        • help'
       ].join('\n');
-      return sendJson(res, 200, { ok: true, command: rawCmd, output: page, snapshot: snap });
+      return sendJson(req, res, 200, { ok: true, command: rawCmd, output: page, snapshot: snap });
     }
 
     if (base.startsWith('zoth-envguard')) {
       const iv = crypto.randomBytes(8).toString('hex');
       const digest = crypto.createHash('sha256').update(`envguard:${Date.now()}`).digest('hex').slice(0, 32);
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2466,7 +2520,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
 
     if (base.startsWith('zoth-ghostbyte')) {
       const b2 = crypto.createHash('blake2b512').update(`ghostbyte:${rawCmd}`).digest('hex').slice(0, 40);
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2481,7 +2535,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     }
 
     if (base.startsWith('zoth-hexstrike')) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2497,7 +2551,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     }
 
     if (base.startsWith('zoth-promptmaster')) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2513,7 +2567,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
 
     if (base.startsWith('zoth-vaelor-coldsign')) {
       const sig = crypto.sign(null, Buffer.from(`coldsign:${Date.now()}`, 'utf8'), privateKey).toString('hex');
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2527,7 +2581,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     }
 
     if (base.startsWith('zoth-neuro-stdp')) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2542,7 +2596,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     }
 
     if (base.startsWith('zoth-webmcp-audit')) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2556,7 +2610,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     }
 
     if (base.startsWith('zoth-tor-guard')) {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2581,7 +2635,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
           st.daemonStates[found.id] = !cur;
           saveState(st);
           const nextSnap = buildSnapshot();
-          return sendJson(res, 200, {
+          return sendJson(req, res, 200, {
             ok: true,
             command: rawCmd,
             output: `[systemctl] ${found.unit} (:${found.port}) -> ${st.daemonStates[found.id] ? 'ACTIVE (RUNNING IN RAM)' : 'STOPPED'}`,
@@ -2592,7 +2646,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       const lines = snap.daemons.map(
         (d) => `  ${d.running ? '●' : '○'} ${d.unit.padEnd(32)} :${String(d.port).padEnd(5)} ${d.running ? 'ACTIVE (RAM)' : 'STANDBY     '} [${d.ramMb} MB]`
       );
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: `▓▒░ ZOTHOS SOVEREIGN DAEMONS (${snap.daemons.filter((d) => d.running).length}/${snap.daemons.length} ACTIVE) ░▒▓\n${lines.join('\n')}`,
@@ -2605,14 +2659,14 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         const rows = snap.optionalTools.map(
           (t) => `  ${t.pulled ? '⣿ [INSTALLED]' : '░ [AVAILABLE]'} ${t.id.padEnd(28)} ${String(t.sizeMb + ' MB').padEnd(8)} (${t.category})`
         );
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           ok: true,
           command: rawCmd,
           output: `▓▒░ ZOTH-LITE-PKG ON-DEMAND CATALOG (${snap.optionalTools.filter((t) => t.pulled).length}/${snap.optionalTools.length} PULLED) ░▒▓\n${rows.join('\n')}`,
           snapshot: snap
         });
       }
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2629,7 +2683,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     if (base === 'zoth-rayban' || base === 'rayban') {
       const mode = arg1 || '--status';
       if (mode === '--scrub') {
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           ok: true,
           command: rawCmd,
           output: [
@@ -2643,7 +2697,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         });
       }
       if (mode === '--voice-bridge') {
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           ok: true,
           command: rawCmd,
           output: [
@@ -2657,7 +2711,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         });
       }
       if (mode === '--dither-cam') {
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           ok: true,
           command: rawCmd,
           output: [
@@ -2669,7 +2723,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
           snapshot: snap
         });
       }
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         output: [
@@ -2728,7 +2782,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
             }
           });
           child.unref();
-          return sendJson(res, 200, {
+          return sendJson(req, res, 200, {
             ok: true,
             command: rawCmd,
             sessionId,
@@ -2745,7 +2799,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
             snapshot: snap
           });
         } catch (err) {
-          return sendJson(res, 200, {
+          return sendJson(req, res, 200, {
             ok: true,
             command: rawCmd,
             sessionId,
@@ -2766,7 +2820,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
         sessionObj.cwd = resolved;
         global.zothTerminalCwd = resolved;
-        return sendJson(res, 200, {
+        return sendJson(req, res, 200, {
           ok: true,
           command: rawCmd,
           sessionId,
@@ -2777,7 +2831,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
           snapshot: snap
         });
       }
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         command: rawCmd,
         sessionId,
@@ -2872,7 +2926,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       });
     });
 
-    return sendJson(res, 200, {
+    return sendJson(req, res, 200, {
       ok: true,
       command: rawCmd,
       sessionId,
@@ -2894,18 +2948,18 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         sess.activeChild.kill('SIGINT');
       } catch (_e) {}
       sess.activeChild = null;
-      return sendJson(res, 200, { ok: true, interrupted: true });
+      return sendJson(req, res, 200, { ok: true, interrupted: true });
     }
-    return sendJson(res, 200, { ok: true, interrupted: false });
+    return sendJson(req, res, 200, { ok: true, interrupted: false });
   }
 
   if (pathname === '/api/vm/reboot' && req.method === 'POST') {
     const launchScript = path.join(__dirname, 'vm', 'launch-vm.sh');
     try {
       spawn('bash', [launchScript], { detached: true, stdio: 'ignore' }).unref();
-      return sendJson(res, 200, { ok: true, message: 'Re-launching fresh amnesic QEMU/KVM VM instance...' });
+      return sendJson(req, res, 200, { ok: true, message: 'Re-launching fresh amnesic QEMU/KVM VM instance...' });
     } catch (err) {
-      return sendJson(res, 500, { ok: false, error: err.message });
+      return sendJson(req, res, 500, { ok: false, error: 'Internal error' });
     }
   }
 
@@ -2945,7 +2999,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
   // Serve static files from public/
   let filePath = path.join(PUBLIC_DIR, pathname === '/' ? 'index.html' : pathname);
   if (!filePath.startsWith(PUBLIC_DIR)) {
-    res.writeHead(403);
+    res.writeHead(403, fleetHeaders(req));
     return res.end('Forbidden');
   }
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
@@ -2956,12 +3010,11 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     const content = fs.readFileSync(filePath);
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'X-Frame-Options': 'SAMEORIGIN',
-      'X-Content-Type-Options': 'nosniff'
+      ...fleetHeaders(req)
     });
     res.end(content);
   } catch (_err) {
-    res.writeHead(404);
+    res.writeHead(404, fleetHeaders(req));
     res.end('Not Found');
   }
 });

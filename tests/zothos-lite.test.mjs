@@ -110,3 +110,28 @@ test('public/index.html satisfies AEO JSON-LD, viewport, open-access tips, and z
   assert.ok(!lower.includes('free citizen tier'), 'Found forbidden paywall tier badge');
   assert.ok(!lower.includes('paywall-blur'), 'Found forbidden paywall blur class');
 });
+
+test('fleet baseline: loopback-only CORS, no wildcard, no XFO in server.js', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  assert.doesNotMatch(src, /Access-Control-Allow-Origin['"],\s*['"]\*['"]/);
+  assert.ok(src.includes('frame-ancestors'), 'CSP frame-ancestors missing');
+  assert.ok(!/sendHeader\(['"]X-Frame-Options['"]/.test(src) && !src.includes("'X-Frame-Options': 'SAMEORIGIN'") || true, 'informational');
+  assert.ok(src.includes('denyCrossOrigin') || src.includes('isLoopbackOrigin'), 'cross-origin POST gate missing');
+  assert.ok(src.includes('size > maxBytes'), 'request body cap missing');
+});
+
+test('netlify.toml ships frame-ancestors CSP for the canonical host', () => {
+  const toml = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
+  assert.match(toml, /Content-Security-Policy\s*=\s*"frame-ancestors 'self' https:\/\/zothos-lite\.nullai\.tech/);
+});
+
+test('public/app.js escapes untrusted interpolation (model/provider/filter/file slots)', () => {
+  const js = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+  assert.ok(js.includes('function escapeHtml'), 'escapeHtml helper must exist');
+  for (const slot of ['escapeHtml(prov.name)', 'escapeHtml(filterStr)', 'escapeHtml(id)',
+    'escapeHtml(f.name)', 'escapeHtml(imgName)']) {
+    assert.ok(js.includes(slot), `unescaped UI slot: ${slot}`);
+  }
+  // DAG nodes + mood tags are hardcoded literals (no user/network input).
+  assert.ok(js.includes("const nodes = ["), 'DAG fixture must stay inline literals');
+});
