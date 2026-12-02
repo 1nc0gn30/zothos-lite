@@ -1856,6 +1856,70 @@
     initMediaPlayer();
     initImageViewer();
     initCoTAndColdSigner();
+    wireLiteShareButton();
+    try { applyLiteViewFromURL(); } catch (e) { /* default IDLE + Amnesic guide already shown */ }
+  }
+
+  function currentLiteMood() {
+    const b = document.querySelector('.azoth-mood-btn.is-active[data-mood]');
+    return b ? b.getAttribute('data-mood') : 'IDLE';
+  }
+  function currentLiteTab() {
+    const l = document.querySelector('.guide-tab-link.is-active');
+    return l ? l.getAttribute('data-tab') : 'tabAmnesic';
+  }
+  function buildLiteLink() {
+    const q = (typeof LiteShare !== 'undefined') ? LiteShare.buildLiteQuery({
+      mood: currentLiteMood(),
+      tab: currentLiteTab()
+    }) : '';
+    return window.location.origin + window.location.pathname + q;
+  }
+  function applyLiteViewFromURL() {
+    if (window.__liteViewConsumed || typeof LiteShare === 'undefined') return;
+    window.__liteViewConsumed = true;
+    const v = LiteShare.parseLiteView(window.location.search || '');
+    if (!v) return;
+    if (v.mood) {
+      const btn = document.querySelector('.azoth-mood-btn[data-mood="' + v.mood + '"]');
+      if (btn) btn.click();
+    }
+    if (v.tab) {
+      const link = document.querySelector('.guide-tab-link[data-tab="' + v.tab + '"]');
+      if (link) link.click();
+    }
+  }
+  function fallbackCopyLiteLink(link, done) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = link;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) { /* clipboard unavailable; link still built */ }
+    if (done) done();
+  }
+  function wireLiteShareButton() {
+    const btn = document.getElementById('btn-copy-view');
+    if (!btn || btn.__wired) return;
+    btn.__wired = true;
+    btn.addEventListener('click', () => {
+      const link = buildLiteLink();
+      const done = () => {
+        const orig = btn.textContent;
+        btn.textContent = '✓ Link copied';
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(done).catch(() => fallbackCopyLiteLink(link, done));
+      } else {
+        fallbackCopyLiteLink(link, done);
+      }
+    });
   }
 
   if (document.readyState === 'loading') {
