@@ -556,7 +556,7 @@ function checkCaptureTool() {
 }
 
 function checkOsCliAndHygiene() {
-  section('5/5  OS CLI / ISO Builder Parity & Theme/Attribution Hygiene');
+  section('5/6  OS CLI / ISO Builder Parity & Theme/Attribution Hygiene');
 
   const cliChecks = [
     { name: 'zoth-lite-models --json (56 models / 8 providers)', cmd: path.join(ROOT, 'bin/zoth-lite-models'), args: ['--json'], check: (j) => j.ok === true && j.providers_count === 8 && j.models_count >= 48 },
@@ -601,6 +601,49 @@ function checkOsCliAndHygiene() {
     violations.join(', ') || 'clean (1nc0gn30 + NullAI + Monotone #F7F7F4/#000000)');
 }
 
+// ── 6. Isolated unit suite (node --test tests/) ────────────────────────────
+// Runs the dependency-free unit tests in tests/ (notably test_lite_share.mjs,
+// which gates the shareable-view ?mood=&tab= parser/builder). Before, these
+// were orphaned: `npm test` only executed this live harness, so a regression
+// in LiteShare.parseLiteView / buildLiteQuery could ship green. Now every
+// `npm test` run proves the unit suite executed AND passed.
+function checkUnitTests() {
+  section('6/6  Isolated unit test suite (node --test tests/)');
+
+  const specs = ['tests/test_lite_share.mjs', 'tests/zothos-lite.test.mjs'];
+  // Pass the spec files explicitly: `node --test tests/` only globs files named
+  // *.test.mjs, so test_lite_share.mjs (the shareable-view ?mood=&tab= gate) was
+  // silently skipped. Explicit paths make the suite deterministic.
+  const r = spawnSync(process.execPath, ['--test', ...specs.map((s) => path.join(ROOT, s))], {
+    encoding: 'utf8', timeout: 120000, cwd: ROOT,
+  });
+  const out = (r.stdout || '') + (r.stderr || '');
+
+  // node merges the two files into one summary without echoing paths, so prove
+  // each spec ran via a distinctive test title unique to that file.
+  const markers = [
+    ['test_lite_share.mjs', 'parseLiteView reads mood+tab, drops invalid'],
+    ['zothos-lite.test.mjs', 'JS files pass node --check syntax validation'],
+  ];
+  record('unit suite executed both spec files',
+    markers.every(([, t]) => out.includes(t)),
+    markers.map(([f, t]) => `${f}: ${out.includes(t) ? 'ran' : 'MISSING'}`).join(' | '));
+
+  record('unit suite exits 0 (all tests pass)',
+    r.status === 0,
+    `exit=${r.status}`);
+
+  // node:test prints a per-file summary like "ℹ pass 11". Aggregating 2 files we
+  // expect a combined pass equal to the sum of both files. Parse every ℹ pass line.
+  const passLines = [...out.matchAll(/ℹ\s*pass\s+(\d+)/g)].map((m) => Number(m[1]));
+  const failVal = [...out.matchAll(/ℹ\s*fail\s+(\d+)/g)].map((m) => Number(m[1])).reduce((a, b) => a + b, 0);
+  const passedTotal = passLines.reduce((a, b) => a + b, 0);
+  const ok = r.status === 0 && passedTotal >= 15 && failVal === 0;
+  record(`unit suite aggregate pass=15 and 0 failed (got ${passedTotal})`,
+    ok,
+    `passLines=[${passLines.join(', ')}] fail=${failVal} exit=${r.status}`);
+}
+
 // ── main ───────────────────────────────────────────────────────────────────
 (async () => {
   const started = Date.now();
@@ -643,6 +686,7 @@ function checkOsCliAndHygiene() {
     await checkLiveUi();
     checkCaptureTool();
     checkOsCliAndHygiene();
+    checkUnitTests();
   } finally {
     if (ephemeralServer) {
       try { ephemeralServer.kill('SIGTERM'); } catch { /* ignore */ }
