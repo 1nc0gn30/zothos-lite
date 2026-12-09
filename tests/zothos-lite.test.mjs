@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -23,6 +25,7 @@ test('JS files pass node --check syntax validation', () => {
   const jsFiles = [
     'server.js',
     'bin/verify-zothos-lite.mjs',
+    'bin/zoth-lite-net',
     'public/app.js',
     'public/sovereign_tutorial.js',
   ];
@@ -134,4 +137,126 @@ test('public/app.js escapes untrusted interpolation (model/provider/filter/file 
   }
   // DAG nodes + mood tags are hardcoded literals (no user/network input).
   assert.ok(js.includes("const nodes = ["), 'DAG fixture must stay inline literals');
+});
+
+test('CLI bin/zoth-lite-net supports --help, --json, new-identity, and 3/5-hop circuit', () => {
+  const cliPath = path.join(ROOT, 'bin', 'zoth-lite-net');
+  assert.ok(fs.existsSync(cliPath), 'Missing bin/zoth-lite-net');
+  const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'zoth-lite-net-test-'));
+  const env = { ...process.env, ZOTH_NET_STATE_DIR: tmpState };
+  try {
+    const helpOut = execFileSync(cliPath, ['--help'], { encoding: 'utf8', env });
+    assert.match(helpOut, /zoth-lite-net/i);
+    assert.match(helpOut, /new-identity/i);
+    assert.match(helpOut, /circuit/i);
+
+    const status1 = JSON.parse(execFileSync(cliPath, ['status', '--json'], { encoding: 'utf8', env }));
+    assert.equal(status1.ok, true);
+    assert.match(status1.identity.zothAddress, /^[0-9a-f]{20}\.zoth$/);
+    assert.equal(status1.identity.privateKeyPersistedToDisk, false);
+    assert.equal(status1.circuit.hops, 3);
+    assert.equal(status1.zeroDiskAudit.verified, true);
+
+    const circ5 = JSON.parse(execFileSync(cliPath, ['circuit', '--hops', '5', '--json'], { encoding: 'utf8', env }));
+    assert.equal(circ5.ok, true);
+    assert.equal(circ5.circuit.hops, 5);
+    assert.equal(circ5.circuit.mode, '5-Hop Paranoid');
+    assert.equal(circ5.circuit.relays.length, 5);
+
+    const rot = JSON.parse(execFileSync(cliPath, ['new-identity', '--json'], { encoding: 'utf8', env }));
+    assert.equal(rot.ok, true);
+    assert.equal(rot.action, 'NEW_IDENTITY');
+    assert.notEqual(rot.identity.fingerprint, status1.identity.fingerprint);
+    assert.equal(rot.previousFingerprint, status1.identity.fingerprint);
+    assert.equal(rot.identity.rotationCount, 1);
+  } finally {
+    fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+});
+
+async function getFreePort() {
+  return await new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+test('v1.3 API endpoints /api/privacy/status, POST /api/privacy/new-identity, and /api/sandbox/iso-readiness', async () => {
+  const port = await getFreePort();
+  const base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  try {
+    let ready = false;
+    for (let i = 0; i < 40 && !ready; i++) {
+      try {
+        const r = await fetch(`${base}/api/status`, { signal: AbortSignal.timeout(1000) });
+        if (r.ok) ready = true;
+      } catch (_e) {}
+      if (!ready) await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.equal(ready, true, 'Ephemeral server.js failed to boot');
+
+    // 1. GET /api/privacy/status
+    const sRes = await fetch(`${base}/api/privacy/status`);
+    assert.equal(sRes.status, 200);
+    const sBody = await sRes.json();
+    assert.equal(sBody.ok, true);
+    assert.equal(sBody.absoluteGuard.throttleC, 80);
+    assert.equal(sBody.absoluteGuard.pauseC, 85);
+    assert.match(sBody.identity.zothAddress, /^[0-9a-f]{20}\.zoth$/);
+    assert.equal(sBody.identity.privateKeyPersistedToDisk, false);
+    assert.equal(sBody.circuit.hops, 3);
+    assert.equal(sBody.zeroDiskTrace.verified, true);
+    assert.ok(sBody.ramHeadroom.totalMb > 0);
+    assert.equal(sBody.sandboxMount.sandboxPath, '/mnt/zoth-dev');
+
+    // 2. POST /api/privacy/new-identity rotates keypair & switches circuit mode
+    const rRes = await fetch(`${base}/api/privacy/new-identity`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hops: 5 }),
+    });
+    assert.equal(rRes.status, 200);
+    const rBody = await rRes.json();
+    assert.equal(rBody.ok, true);
+    assert.equal(rBody.rotated, true);
+    assert.equal(rBody.previousFingerprint, sBody.identity.fingerprint);
+    assert.notEqual(rBody.fingerprint, sBody.identity.fingerprint);
+    assert.ok(typeof rBody.wipedAt === 'string' && rBody.wipedAt.length > 10);
+    assert.equal(rBody.circuit.hops, 5);
+    assert.equal(rBody.circuit.mode, '5-Hop Paranoid');
+    assert.equal(rBody.circuit.relays.length, 5);
+
+    // 3. Cross-origin POST to /api/privacy/new-identity must be blocked (403)
+    const evilRes = await fetch(`${base}/api/privacy/new-identity`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(evilRes.status, 403);
+
+    // 4. GET /api/sandbox/iso-readiness
+    const iRes = await fetch(`${base}/api/sandbox/iso-readiness`);
+    assert.equal(iRes.status, 200);
+    const iBody = await iRes.json();
+    assert.equal(iBody.ok, true);
+    assert.equal(iBody.absoluteGuard.throttleC, 80);
+    assert.equal(iBody.isoBuildsDir.path, '/mnt/zoth-dev/iso-builds');
+    assert.equal(iBody.isoBuilder.exists, true);
+    assert.equal(iBody.isoBuilder.executable, true);
+    assert.equal(typeof iBody.primaryDrive.zeroWritesConfirmed, 'boolean');
+  } finally {
+    try { child.kill('SIGTERM'); } catch (_e) {}
+    await new Promise((r) => setTimeout(r, 150));
+    try { child.kill('SIGKILL'); } catch (_e) {}
+  }
 });

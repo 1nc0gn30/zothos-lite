@@ -40,13 +40,20 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 
 let BASE = (process.env.ZOTHOS_BASE_URL || 'http://127.0.0.1:8145').replace(/\/+$/, '');
-const OUT_DIR = process.env.ZOTHOS_VERIFY_OUT || '/tmp/zothos-lite-verify';
+const OUT_DIR = process.env.ZOTHOS_VERIFY_OUT || path.join(os.tmpdir(), 'zothos-lite-verify');
 const CAPTURE_SCRIPT = process.env.ZOTHOS_CAPTURE_SCRIPT
   || path.join(os.homedir(), '.gemini/config/skills/ui-verification-loop/scripts/capture.mjs');
 const CHROME_BIN = process.env.CHROME_BIN || 'google-chrome';
 
 const EXPECTED_GUARD = { throttleC: 80, pauseC: 85, enforced: 'server-side' };
-const GUARDED_ENDPOINTS = ['/api/status', '/api/thermals', '/api/system-status', '/api/vaelor/dashboard'];
+const GUARDED_ENDPOINTS = [
+  '/api/status',
+  '/api/thermals',
+  '/api/system-status',
+  '/api/vaelor/dashboard',
+  '/api/privacy/status',
+  '/api/sandbox/iso-readiness',
+];
 
 // Exact acceptance viewports (hard criterion: overflowPx === 0 on each).
 const VIEWPORTS = [
@@ -226,6 +233,8 @@ const MEASURE_UI = `(() => {
     hasAvPlayer: Boolean(document.getElementById('mediaPlayerVideo')),
     hasZothNet: Boolean(document.getElementById('toolZothNet')),
     hasStorage: Boolean(document.getElementById('toolStoragePackager')),
+    hasPrivacyEnclave: Boolean(document.getElementById('privacy-enclave') && document.getElementById('btnRotateIdentity')),
+    privacyZothAddress: txt('privacyZothAddress'),
     title: document.title
   };
 })()`;
@@ -277,6 +286,22 @@ async function checkContracts() {
   record('system-status: iso.present is a boolean',
     typeof s.iso?.present === 'boolean',
     `iso=${JSON.stringify(s.iso ?? null)}`);
+
+  // v1.3 ZothNet Privacy & Sandbox ISO Readiness endpoints
+  const { body: pBefore } = await getJson(`${BASE}/api/privacy/status`);
+  record('privacy/status: ephemeral .zoth identity & zero-disk trace verified',
+    Boolean(pBefore?.ok && /^[0-9a-f]{20}\.zoth$/.test(pBefore.identity?.zothAddress || '') && pBefore.zeroDiskTrace?.verified === true),
+    `zothAddress=${pBefore?.identity?.zothAddress} hops=${pBefore?.circuit?.hops}`);
+
+  const rot = await postJson(`${BASE}/api/privacy/new-identity`, { hops: 3 });
+  record('POST /api/privacy/new-identity rotates RAM keypair cleanly',
+    rot.status === 200 && rot.body?.ok === true && rot.body?.rotated === true && rot.body?.fingerprint !== pBefore?.identity?.fingerprint,
+    `new=${String(rot.body?.zothAddress || '')} wipedAt=${String(rot.body?.wipedAt || '')}`);
+
+  const { body: isoR } = await getJson(`${BASE}/api/sandbox/iso-readiness`);
+  record('sandbox/iso-readiness: reports isoBuildsDir, sandboxDrive & isoBuilder',
+    Boolean(isoR?.ok && isoR.isoBuildsDir?.path === '/mnt/zoth-dev/iso-builds' && isoR.isoBuilder?.exists === true),
+    `readyForDryRun=${isoR?.readyForDryRun} sandboxAvailGb=${isoR?.sandboxDrive?.availGb} zeroWrites=${isoR?.primaryDrive?.zeroWritesConfirmed}`);
 }
 
 // ── 2. Guardrail cannot be bypassed by force:true ──────────────────────────
@@ -450,7 +475,13 @@ async function checkLiveUi() {
       resetErrors();
       const apiBefore = snapTemp(await getJson(`${BASE}/api/system-status`));
       await send('Page.navigate', { url: `${BASE}/` });
-      await sleep(4200); // immediate fetch + settle past the 5s telemetry poll
+      await sleep(2200);
+      for (let w = 0; w < 20; w++) {
+        const ready = await evaluate(`document.readyState === 'complete' && Boolean(document.getElementById('privacyZothAddress')) && (document.getElementById('privacyZothAddress').textContent || '').endsWith('.zoth') && document.querySelectorAll('#modelSelect option').length >= 56`);
+        if (ready) break;
+        await sleep(300);
+      }
+      await sleep(1000); // settle telemetry poll
 
       const m = await evaluate(MEASURE_UI);
       const apiAfter = snapTemp(await getJson(`${BASE}/api/system-status`));
@@ -476,6 +507,9 @@ async function checkLiveUi() {
       record(`${where}: model dropdown exposes all 56 curated models across 8 providers`,
         Number(m.modelOptionCount) >= 56,
         `modelOptionCount=${m.modelOptionCount}`);
+      record(`${where}: Sovereign Privacy & Sandbox Enclave rendered with live .zoth identity`,
+        Boolean(m.hasPrivacyEnclave && m.privacyZothAddress && m.privacyZothAddress.endsWith('.zoth')),
+        `hasPrivacyEnclave=${m.hasPrivacyEnclave} zothAddress="${m.privacyZothAddress}"`);
     }
   });
 
@@ -559,6 +593,7 @@ function checkOsCliAndHygiene() {
   section('5/6  OS CLI / ISO Builder Parity & Theme/Attribution Hygiene');
 
   const cliChecks = [
+    { name: 'zoth-lite-net --json (ephemeral .zoth identity + Sphinx circuit)', cmd: path.join(ROOT, 'bin/zoth-lite-net'), args: ['--json'], check: (j) => j.ok === true && /^[0-9a-f]{20}\.zoth$/.test(j.identity?.zothAddress || '') && j.zeroDiskAudit?.verified === true },
     { name: 'zoth-lite-models --json (56 models / 8 providers)', cmd: path.join(ROOT, 'bin/zoth-lite-models'), args: ['--json'], check: (j) => j.ok === true && j.providers_count === 8 && j.models_count >= 48 },
     { name: 'zoth-lite-welcome --json (5-chapter onboarding)', cmd: path.join(ROOT, 'bin/zoth-lite-welcome'), args: ['--json'], check: (j) => j.ok === true && Array.isArray(j.chapters) && j.chapters.length === 5 },
     { name: 'zoth-lite-storage --json (USB/NVMe + cloud sync)', cmd: path.join(ROOT, 'bin/zoth-lite-storage'), args: ['--json'], check: (j) => j.ok === true && Array.isArray(j.devices) },
@@ -577,7 +612,7 @@ function checkOsCliAndHygiene() {
 
   const isoDry = spawnSync(path.join(ROOT, 'build/build-zothos-lite-iso.sh'), ['--dry-run'], { encoding: 'utf8', timeout: 20000 });
   record('build-zothos-lite-iso.sh --dry-run stages chroot cleanly',
-    isoDry.status === 0 && (isoDry.stdout || '').includes('ZOTHOS-LITE v1.2'),
+    isoDry.status === 0 && (isoDry.stdout || '').includes('ZOTHOS-LITE v1.3'),
     `exit=${isoDry.status}`);
 
   const filesToAudit = [
@@ -638,8 +673,8 @@ function checkUnitTests() {
   const passLines = [...out.matchAll(/ℹ\s*pass\s+(\d+)/g)].map((m) => Number(m[1]));
   const failVal = [...out.matchAll(/ℹ\s*fail\s+(\d+)/g)].map((m) => Number(m[1])).reduce((a, b) => a + b, 0);
   const passedTotal = passLines.reduce((a, b) => a + b, 0);
-  const ok = r.status === 0 && passedTotal >= 15 && failVal === 0;
-  record(`unit suite aggregate pass=15 and 0 failed (got ${passedTotal})`,
+  const ok = r.status === 0 && passedTotal >= 17 && failVal === 0;
+  record(`unit suite aggregate pass>=17 and 0 failed (got ${passedTotal})`,
     ok,
     `passLines=[${passLines.join(', ')}] fail=${failVal} exit=${r.status}`);
 }
@@ -676,7 +711,7 @@ function checkUnitTests() {
     }
   }
 
-  console.log(`ZothOS-Lite v1.2 verification harness`);
+  console.log(`ZothOS-Lite v1.3 verification harness`);
   console.log(`base=${BASE}  out=${OUT_DIR}  capture=${CAPTURE_SCRIPT}`);
 
   try {

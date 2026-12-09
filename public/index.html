@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ZOTHOS-LITE v1.2 — Tails-Style Amnesic Monotone Linux OS (Debian 13 Live · RAM-Only)</title>
+  <title>ZOTHOS-LITE v1.3 — Dual-Boot Sandbox &amp; ZothNet Privacy Edition (Debian 13 Live · RAM-Only)</title>
 
   <!-- OpenGraph & Twitter Meta Tags -->
-  <meta name="description" content="ZothOS-Lite v1.2: Ultra-lightweight Tails-style amnesic RAM-only Linux OS (Debian 13 Live · toram noswap). Pre-configured for 56 curated AI models across 8 cloud & LAN providers, first-boot onboarding, ZothNet encrypted P2P mesh, and external USB/cloud persistence.">
+  <meta name="description" content="ZothOS-Lite v1.3: Dual-Boot Sandbox &amp; ZothNet Privacy Edition (Debian 13 Live · toram noswap). Volatile RAM Ed25519/X25519 ephemeral identity, 3/5-hop Sphinx routing with cover traffic, 56 curated AI models across 8 providers, and zero-write sandbox isolation.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="ZOTHOS-LITE v1.2 — Tails-Style Amnesic Monotone Linux OS">
+  <meta property="og:title" content="ZOTHOS-LITE v1.3 — Dual-Boot Sandbox &amp; ZothNet Privacy Edition">
   <meta property="og:description" content="Boots entirely into volatile RAM (toram noswap) with zero disk forensics. Run AI agents across 56 curated models & 8 providers (cloud or LAN), chat over ZothNet P2P, and sync builds to external drives or cloud.">
   <meta property="og:url" content="https://zothos-lite.nullai.tech">
   <meta property="og:image" content="https://zothos-lite.nullai.tech/og-banner.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@1nc0gn30">
   <meta name="twitter:creator" content="@1nc0gn30">
-  <meta name="twitter:title" content="ZOTHOS-LITE v1.2 — Tails-Style Amnesic Monotone Linux OS">
+  <meta name="twitter:title" content="ZOTHOS-LITE v1.3 — Dual-Boot Sandbox &amp; ZothNet Privacy Edition">
   <meta name="twitter:description" content="Debian 13 Live RAM-only OS (toram noswap): 56 curated AI models across 8 providers, volatile RAM key enclave, ZothNet P2P mesh, and external USB/cloud persistence.">
   <meta name="twitter:image" content="https://zothos-lite.nullai.tech/og-banner.jpg">
   <meta name="theme-color" content="#F7F7F4">
@@ -34,11 +34,11 @@
     "@graph": [
       {
         "@type": ["WebApplication", "SoftwareApplication"],
-        "name": "ZOTHOS-LITE v1.2 (Amnesic Monotone Linux OS)",
+        "name": "ZOTHOS-LITE v1.3 (Dual-Boot Sandbox & ZothNet Privacy Edition)",
         "url": "https://zothos-lite.nullai.tech",
         "applicationCategory": "OperatingSystem",
         "operatingSystem": "Linux (Debian 13 Trixie Live RAM-Only / x86_64)",
-        "softwareVersion": "1.2.0",
+        "softwareVersion": "1.3.0",
         "description": "Ultra-lightweight Tails-style RAM-only amnesic Linux operating system (toram noswap) designed in Paper Ivory (#F7F7F4) and Black Ink (#000000). Ships with 56 curated AI models across 8 cloud & LAN providers, interactive first-boot onboarding, ZothNet P2P mesh, and external USB/cloud persistence.",
         "offers": {
           "@type": "Offer",
@@ -64,10 +64,10 @@
           },
           {
             "@type": "Question",
-            "name": "How many AI models and providers does ZothOS-Lite v1.2 support?",
+            "name": "How many AI models and providers does ZothOS-Lite v1.3 support?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "ZothOS-Lite v1.2 comes pre-configured with 56 curated frontier and open-weight models across 8 providers: Ollama Local, Hermes / Nous Research (featuring DeepSeek Flash via Hermes Agent as the recommended lightweight cloud path), DeepSeek, OpenRouter, OpenAI, Anthropic Claude, Google Gemini, and Groq LPU, managed via the built-in zoth-lite-models CLI and browser console."
+              "text": "ZothOS-Lite v1.3 comes pre-configured with 56 curated frontier and open-weight models across 8 providers: Ollama Local, Hermes / Nous Research (featuring DeepSeek Flash via Hermes Agent as the recommended lightweight cloud path), DeepSeek, OpenRouter, OpenAI, Anthropic Claude, Google Gemini, and Groq LPU, managed via the built-in zoth-lite-models CLI and browser console."
             }
           },
           {
@@ -111,14 +111,14 @@
     <div class="wrapper nav-inner">
       <div class="brand">
         <span>🛡️ ZOTHOS-LITE</span>
-        <span class="brand-badge">v1.2 · MONOTONE OS</span>
+        <span class="brand-badge">v1.3 · PRIVACY OS</span>
       </div>
 
       <ul class="nav-links">
         <li><a href="#about">The OS</a></li>
-        <li><a href="#guide">Onboarding Guide</a></li>
-        <li><a href="#tools">Live OS Tools</a></li>
-        <li><a href="#architecture">Architecture</a></li>
+        <li><a href="#privacy-enclave">Privacy Enclave</a></li>
+        <li><a href="#guide">Onboarding</a></li>
+        <li><a href="#tools">Live Tools</a></li>
         <li><a href="#download">Get ISO</a></li>
       </ul>
 
@@ -146,13 +146,13 @@
       </h1>
 
       <p class="hero-desc">
-        <strong>ZothOS-Lite v1.2</strong> boots entirely into volatile RAM (<code>toram noswap</code>) from a USB stick or VM with zero internal disk writes.
-        Run autonomous AI agents across <strong>56 curated models &amp; 8 providers</strong> (cloud APIs or local LAN servers), collaborate peer-to-peer on <strong>ZothNet</strong>, and save finished builds to external drives or cloud storage whenever you choose. Shut off the machine and RAM wipes clean.
+        <strong>ZothOS-Lite v1.3</strong> boots entirely into volatile RAM (<code>toram noswap</code>) from a USB stick or dual-boot sandbox with zero internal disk writes.
+        Rotate volatile <strong>Ed25519/X25519 <code>.zoth</code> RAM identities</strong> over <strong>3/5-hop Sphinx routing + chaff</strong>, run autonomous AI agents across <strong>56 curated models &amp; 8 providers</strong>, and save finished builds to external drives or cloud storage whenever you choose. Shut off the machine and RAM wipes clean.
       </p>
 
       <div class="hero-buttons">
         <a href="#download" class="btn-monotone-primary">
-          <span>⬇</span> Get ZothOS-Lite v1.2 ISO
+          <span>⬇</span> Get ZothOS-Lite v1.3 ISO
         </a>
         <a href="#guide" class="btn-monotone-secondary">
           <span>📖</span> How the OS Works (5-Step Guide)
@@ -178,7 +178,7 @@
         </div>
         <div class="spec-item">
           <div class="spec-label">OS CLI Utilities</div>
-          <div class="spec-val">welcome · models · storage · pkg</div>
+          <div class="spec-val">net · welcome · models · storage · pkg</div>
         </div>
         <div class="spec-item">
           <div class="spec-label">Hardware Support</div>
@@ -210,13 +210,71 @@
             <span style="font-family:var(--font-mono); font-size:10.5px; font-weight:700; background:#000; color:#F7F7F4; padding:2px 7px;">● TAILS-STYLE MONOTONE</span>
           </div>
           <p style="font-size:13px; color:var(--ink-secondary); margin-bottom:10px;">
-            What you see on this website matches the actual ZothOS-Lite v1.2 Openbox/GTK3 desktop, Electron shell, and Unicode <code>U+2800</code> Braille TUI inside the Live ISO—crisp high-contrast e-ink typography, 2px borders, Bayer halftones, and zero heavy GPU bloat.
+            What you see on this website matches the actual ZothOS-Lite v1.3 Openbox/GTK3 desktop, Electron shell, and Unicode <code>U+2800</code> Braille TUI inside the Live ISO—crisp high-contrast e-ink typography, 2px borders, Bayer halftones, and zero heavy GPU bloat.
           </p>
           <div id="azothThoughtText" class="azoth-readout-box">
             <strong>[ZOTH-LITE KERNEL]</strong> Volatile tmpfs initialized. 56 models across 8 providers indexed. First-boot guide ready via <code>zoth-lite-welcome</code>.
           </div>
         </div>
       </div>
+
+      <!-- v1.3 Sovereign Privacy & Dual-Boot Sandbox Enclave Panel -->
+      <article class="privacy-enclave-card" id="privacy-enclave" aria-label="Sovereign Privacy and Dual-Boot Sandbox Enclave">
+        <div class="privacy-enclave-head">
+          <div>
+            <div class="privacy-badge-row">
+              <span class="privacy-badge is-inverted" id="privacyToramBadge">● TORAM NOSWAP · ZERO DISK TRACE</span>
+              <span class="privacy-badge" id="privacyThermalBadge">THERMAL GUARD: 80°C / 85°C SERVER-SIDE</span>
+              <span class="privacy-badge" id="privacyCircuitBadge">3-HOP SPHINX + CHAFF</span>
+            </div>
+            <h2 class="privacy-enclave-title">⣿⣿⣿⣿⣿⣿⣿⣿ Sovereign Privacy &amp; Sandbox Enclave (<code>zoth-lite-net</code>)</h2>
+          </div>
+          <div class="privacy-enclave-actions">
+            <button type="button" class="btn-pill-ctrl is-dark" id="btnCircuit3Hop" data-hops="3" title="Use 3-Hop Sphinx + Adaptive Chaff">3-Hop Sphinx + Chaff</button>
+            <button type="button" class="btn-pill-ctrl" id="btnCircuit5Hop" data-hops="5" title="Use 5-Hop Paranoid Constant-Rate Chaff">5-Hop Paranoid</button>
+            <button type="button" class="btn-monotone-primary" id="btnRotateIdentity" style="padding:7px 14px; font-size:11.5px;">
+              <span>⟳</span> ROTATE IDENTITY / RAM SCRUB
+            </button>
+          </div>
+        </div>
+
+        <div class="privacy-grid">
+          <div class="privacy-cell">
+            <span class="privacy-cell-label">Ephemeral .zoth Identity (RAM-Only)</span>
+            <span class="privacy-cell-val" id="privacyZothAddress">initializing.zoth</span>
+            <span class="privacy-cell-sub" id="privacyFingerprint">FP: — · Rotations: 0</span>
+          </div>
+
+          <div class="privacy-cell">
+            <span class="privacy-cell-label">Sphinx Onion &amp; Chaff Posture</span>
+            <span class="privacy-cell-val" id="privacyCircuitMode">3-Hop Sphinx + Chaff</span>
+            <span class="privacy-cell-sub" id="privacyCircuitMeta">Chaff: adaptive-poisson · 1024B Sphinx · Tor :9050</span>
+          </div>
+
+          <div class="privacy-cell">
+            <span class="privacy-cell-label">Zero-Disk &amp; RAM Headroom</span>
+            <span class="privacy-cell-val" id="privacyRamHeadroom">Checking volatile RAM…</span>
+            <span class="privacy-cell-sub" id="privacyDiskTraceMeta">Private keys on disk: 0 · Backing: volatile RAM</span>
+          </div>
+
+          <div class="privacy-cell">
+            <span class="privacy-cell-label">Dual-Boot Sandbox (/mnt/zoth-dev)</span>
+            <span class="privacy-cell-val" id="privacySandboxHeadroom">Checking /mnt/zoth-dev…</span>
+            <span class="privacy-cell-sub" id="privacyIsoReadinessMeta">ISO builds dir &amp; primary / isolation pending…</span>
+          </div>
+        </div>
+
+        <div class="privacy-circuit-bar" id="privacyCircuitBar">
+          <div>
+            <strong>CIRCUIT PATH:</strong>
+            <code id="privacyRelayChain">[RAM ENCLAVE] ══⣿══▶ [entry-guard] ══⣿══▶ [sphinx-mix-1] ══⣿══▶ [rendezvous-exit]</code>
+          </div>
+          <div id="privacyWipeFeedback" style="font-weight:700;">
+            RAM ENCLAVE ARMED · ZERO PERSISTENT KEY WRITES
+          </div>
+        </div>
+        <div class="privacy-bayer-rule" aria-hidden="true"></div>
+      </article>
     </div>
   </section>
 
@@ -381,7 +439,7 @@ $ chmod +x ./Cursor.AppImage &amp;&amp; ./Cursor.AppImage --appimage-extract-and
       <div class="section-head" id="agent-swarm">
         <span class="section-tag">LIVE OS UTILITIES · ZERO BLOAT</span>
         <h2 class="section-title">Interactive Workstation &amp; Quick Dev Tools</h2>
-        <p class="section-sub">Matched 1:1 to ZothOS-Lite v1.2: test all 56 curated models across 8 providers, simulate ZothNet P2P envelopes, package builds for external drives, and inspect media locally in your browser.</p>
+        <p class="section-sub">Matched 1:1 to ZothOS-Lite v1.3: test all 56 curated models across 8 providers, rotate ephemeral ZothNet RAM identities, package builds for external drives, and inspect media locally in your browser.</p>
       </div>
 
       <!-- Tools Tab Bar -->
@@ -488,7 +546,7 @@ $ chmod +x ./Cursor.AppImage &amp;&amp; ./Cursor.AppImage --appimage-extract-and
           </button>
         </div>
 
-        <div id="agentConsoleOutput" class="monotone-console">[ZOTH-LITE v1.2 // 56-MODEL ROUTER READY]
+        <div id="agentConsoleOutput" class="monotone-console">[ZOTH-LITE v1.3 // 56-MODEL ROUTER READY]
 • All 56 curated models across 8 providers are loaded in the SELECT AI MODEL dropdown above.
 • Supply a provider API key (or point Ollama/LAN Endpoint URL to your local server) for live responses, or click "Run Agent" with no key to test offline execution.
 • Session keys stay in volatile tab memory (sessionStorage) and clear automatically when you close the tab.</div>
@@ -843,14 +901,14 @@ Click "Seal &amp; Encrypt P2P Packet" to generate a genuine WebCrypto AES-256-GC
     <div class="wrapper">
       <div class="download-card-monotone">
         <span class="section-tag">BOOTABLE LIVE ISO &amp; SOURCE BUILDER</span>
-        <h2 style="font-family:var(--font-mono); font-size:24px; font-weight:800; margin-bottom:10px;">Get ZothOS-Lite v1.2 (Amnesic Monotone ISO)</h2>
+        <h2 style="font-family:var(--font-mono); font-size:24px; font-weight:800; margin-bottom:10px;">Get ZothOS-Lite v1.3 (Dual-Boot Sandbox &amp; Privacy ISO)</h2>
         <p style="font-size:13.5px; color:var(--ink-secondary); max-width:660px; margin:0 auto 18px;">
           Flash to any USB stick with BalenaEtcher or <code>dd</code>, boot in QEMU/KVM or VirtualBox with zero virtual hard disks attached, or build reproducibly from source using <code>build-zothos-lite-iso.sh</code>.
         </p>
 
         <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-bottom:18px;">
           <a href="https://github.com/1nc0gn30/zothos-lite/releases" target="_blank" rel="noopener" class="btn-monotone-primary" style="font-size:13px; padding:12px 24px;">
-            <span>⬇</span> Download zothos-lite-1.2.0-monotone-amd64.iso
+            <span>⬇</span> Download zothos-lite-1.3.0-monotone-amd64.iso
           </a>
           <a href="https://github.com/1nc0gn30/zothos-lite" target="_blank" rel="noopener" class="btn-monotone-secondary">
             <span>📦</span> Source &amp; ISO Builder on GitHub
@@ -909,7 +967,7 @@ $ sudo dd if=zothos-lite-1.2.0-monotone-amd64.iso of=/dev/sdX bs=4M status=progr
     <div class="wrapper footer-inner">
       <div>
         <div style="font-weight:800; font-size:15px; margin-bottom:4px;">
-          🛡️ ZOTHOS-LITE v1.2 · AMNESIC MONOTONE OS
+          🛡️ ZOTHOS-LITE v1.3 · DUAL-BOOT SANDBOX &amp; ZOTHNET PRIVACY OS
         </div>
         <p style="color:var(--ink-muted); font-size:12px;">
           Engineered by <a href="https://github.com/1nc0gn30" target="_blank" rel="noopener" style="text-decoration:none; font-weight:700;">1nc0gn30 (@1nc0gn30)</a> • <a href="https://nullai.tech" target="_blank" rel="noopener" style="text-decoration:none; font-weight:700;">NullAI Platform</a>
