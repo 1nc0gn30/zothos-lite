@@ -9,14 +9,14 @@
   <meta name="description" content="ZothOS-Lite v1.3: Dual-Boot Sandbox &amp; ZothNet Privacy Edition (Debian 13 Live · toram noswap). Volatile RAM Ed25519/X25519 ephemeral identity, 3/5-hop Sphinx routing with cover traffic, 56 curated AI models across 8 providers, and zero-write sandbox isolation.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="ZOTHOS-LITE v1.3 — Dual-Boot Sandbox &amp; ZothNet Privacy Edition">
-  <meta property="og:description" content="Boots entirely into volatile RAM (toram noswap) with zero disk forensics. Run AI agents across 56 curated models & 8 providers (cloud or LAN), chat over ZothNet P2P, and sync builds to external drives or cloud.">
+  <meta property="og:description" content="Boots entirely into volatile RAM (toram noswap) with zero disk forensics. Rotate volatile Ed25519/X25519 .zoth RAM identities over 3/5-hop Sphinx routing + chaff, run AI agents across 56 curated models &amp; 8 providers, and verify dual-boot sandbox isolation.">
   <meta property="og:url" content="https://zothos-lite.nullai.tech">
   <meta property="og:image" content="https://zothos-lite.nullai.tech/og-banner.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@1nc0gn30">
   <meta name="twitter:creator" content="@1nc0gn30">
   <meta name="twitter:title" content="ZOTHOS-LITE v1.3 — Dual-Boot Sandbox &amp; ZothNet Privacy Edition">
-  <meta name="twitter:description" content="Debian 13 Live RAM-only OS (toram noswap): 56 curated AI models across 8 providers, volatile RAM key enclave, ZothNet P2P mesh, and external USB/cloud persistence.">
+  <meta name="twitter:description" content="Debian 13 Live RAM-only OS (toram noswap): volatile RAM .zoth identity + 3/5-hop Sphinx routing, dual-boot sandbox telemetry, 56 curated AI models across 8 providers, and external USB/cloud persistence.">
   <meta name="twitter:image" content="https://zothos-lite.nullai.tech/og-banner.jpg">
   <meta name="theme-color" content="#F7F7F4">
 
@@ -39,7 +39,7 @@
         "applicationCategory": "OperatingSystem",
         "operatingSystem": "Linux (Debian 13 Trixie Live RAM-Only / x86_64)",
         "softwareVersion": "1.3.0",
-        "description": "Ultra-lightweight Tails-style RAM-only amnesic Linux operating system (toram noswap) designed in Paper Ivory (#F7F7F4) and Black Ink (#000000). Ships with 56 curated AI models across 8 cloud & LAN providers, interactive first-boot onboarding, ZothNet P2P mesh, and external USB/cloud persistence.",
+        "description": "Ultra-lightweight Tails-style RAM-only amnesic Linux operating system (toram noswap) designed in Paper Ivory (#F7F7F4) and Black Ink (#000000). Ships with ZothNet volatile RAM Ed25519/X25519 .zoth ephemeral identity rotation, 3/5-hop Sphinx routing with cover traffic, dual-boot /mnt/zoth-dev sandbox readiness telemetry, 56 curated AI models across 8 cloud & LAN providers, interactive first-boot onboarding, and external USB/cloud persistence.",
         "offers": {
           "@type": "Offer",
           "price": "0.00",
@@ -824,7 +824,7 @@ Click "Seal &amp; Encrypt P2P Packet" to generate a genuine WebCrypto AES-256-GC
             </div>
             <p style="font-size:12px; color:var(--ink-secondary); margin-bottom:8px;">Generate deterministic SHA-256 digests &amp; Unicode <code>U+2800</code> Braille RandomArt seals offline.</p>
             <div class="input-block-row">
-              <input type="text" id="coldSignInput" aria-label="Payload to sign" class="monotone-input" value="Verify release zothos-lite-1.2.0-monotone-amd64.iso (@1nc0gn30)">
+              <input type="text" id="coldSignInput" aria-label="Payload to sign" class="monotone-input" value="Verify release zothos-lite-1.3.0-monotone-amd64.iso (@1nc0gn30)">
               <button type="button" id="btnColdSign" class="btn-monotone-primary" style="white-space:nowrap; padding:8px 14px;">🔐 Sign</button>
             </div>
             <pre id="coldSignSeal" class="monotone-console" style="min-height:165px;">Press "Sign" to compute SHA-256 digest and Unicode U+2800 Braille RandomArt seal.</pre>
@@ -922,7 +922,7 @@ $ ./build/build-zothos-lite-iso.sh --stage-chroot   # Debian 13 Live-Build chroo
 $ ./vm/build-vm-image.sh &amp;&amp; ./vm/launch-vm.sh        # Instant QEMU/KVM RAM-only bootable ISO (:8145)
 
 # Flash ISO to external boot USB (replace /dev/sdX with target USB stick):
-$ sudo dd if=zothos-lite-1.2.0-monotone-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</pre>
+$ sudo dd if=zothos-lite-1.3.0-monotone-amd64.iso of=/dev/sdX bs=4M status=progress oflag=sync</pre>
         </div>
       </div>
     </div>

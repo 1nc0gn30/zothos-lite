@@ -756,7 +756,7 @@
 
     btnDlConfig?.addEventListener('click', () => {
       const cfg = {
-        os: 'ZothOS-Lite v1.2 (Amnesic Monotone Edition)',
+        os: 'ZothOS-Lite v1.3 (Dual-Boot Sandbox & ZothNet Privacy Edition)',
         generatedAt: new Date().toISOString(),
         ramKeyVault: '/run/user/1000/zoth-keys.env',
         recommendedLightweightCloud: {
@@ -788,7 +788,7 @@
 
     btnDlEnv?.addEventListener('click', () => {
       const lines = [
-        '# ZothOS-Lite v1.2 Volatile RAM Key Enclave Template',
+        '# ZothOS-Lite v1.3 Volatile RAM Key Enclave Template',
         '# Load into RAM inside OS: zoth-lite-models --import-keys ./zoth-keys.template.env',
         '# Wiped automatically on power-off / reboot (toram noswap)',
         '',
@@ -860,14 +860,14 @@
             if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
             if (activeProvider === 'openrouter') {
               headers['HTTP-Referer'] = 'https://zothos-lite.nullai.tech';
-              headers['X-Title'] = 'ZothOS-Lite v1.2';
+              headers['X-Title'] = 'ZothOS-Lite v1.3';
             }
             body = {
               model: activeModel,
               messages: [
                 {
                   role: 'system',
-                  content: `You are a ${role} running inside ZothOS-Lite v1.2 (Debian 13 Live, toram noswap). Provide concise, accurate output.`
+                  content: `You are a ${role} running inside ZothOS-Lite v1.3 (Debian 13 Live, toram noswap). Provide concise, accurate output.`
                 },
                 { role: 'user', content: prompt }
               ],
@@ -903,7 +903,7 @@
       if (pLower.includes('ram') || pLower.includes('usb') || pLower.includes('sdb1')) {
         snippet = [
           '#!/usr/bin/env bash',
-          '# ZothOS-Lite v1.2 Volatile RAM Guard + External USB Auto-Sync',
+          '# ZothOS-Lite v1.3 Volatile RAM Guard + External USB Auto-Sync',
           'set -euo pipefail',
           'USED_PCT=$(free -m | awk \'/^Mem:/ {printf "%d", ($3*100)/$2}\')',
           'echo "[toram] Volatile RAM utilization: ${USED_PCT}%"',
@@ -917,14 +917,14 @@
           '# 1. On your LAN GPU host (e.g. 192.168.1.50), bind Ollama to LAN:',
           'OLLAMA_HOST=0.0.0.0:11434 ollama serve',
           '',
-          '# 2. On ZothOS-Lite v1.2 (RAM-only client), point zoth-lite-models to LAN:',
+          '# 2. On ZothOS-Lite v1.3 (RAM-only client), point zoth-lite-models to LAN:',
           'zoth-lite-models --set-endpoint ollama http://192.168.1.50:11434/v1/chat/completions',
           'zoth-lite-models --run ollama:qwen2.5-coder:7b "Build REST health check"'
         ].join('\n');
       } else {
         snippet = [
           '#!/usr/bin/env bash',
-          `# ZothOS-Lite v1.2 Offline Plan (${prov}:${model} · ${role})`,
+          `# ZothOS-Lite v1.3 Offline Plan (${prov}:${model} · ${role})`,
           'WORK=$(mktemp -d /dev/shm/zoth-task.XXXXXX)',
           'trap \'rm -rf "$WORK"\' EXIT',
           'zoth-envguard "$PWD"',
@@ -1106,7 +1106,7 @@
       const checked = Array.from(document.querySelectorAll('.pkg-mod-chk:checked')).map((c) => c.value);
       const lines = [
         '#!/usr/bin/env bash',
-        '# ZothOS-Lite v1.2 On-Demand RAM OverlayFS Package Installer (wiped on reboot)',
+        '# ZothOS-Lite v1.3 On-Demand RAM OverlayFS Package Installer (wiped on reboot)',
         'set -euo pipefail'
       ];
       const zothMods = checked.filter((v) => v !== 'deb-bundle' && v !== 'appimage-bundle');
@@ -1175,12 +1175,12 @@
 
     btnSample?.addEventListener('click', () => {
       const f1 = new File(
-        ['# ZothOS-Lite v1.2 Agent Build Output\nDISTRO=ZothOS-Lite\nVERSION=1.2-MONOTONE\nRECOMMENDED_CLOUD=hermes:deepseek-flash\n'],
+        ['# ZothOS-Lite v1.3 Agent Build Output\nDISTRO=ZothOS-Lite\nVERSION=1.3-MONOTONE\nRECOMMENDED_CLOUD=hermes:deepseek-flash\n'],
         'zoth-build-info.env',
         { type: 'text/plain' }
       );
       const f2 = new File(
-        [JSON.stringify({ os: 'ZothOS-Lite v1.2', models: 56, providers: 8, amnesic: true, recommendedCloud: 'hermes:deepseek-flash' }, null, 2)],
+        [JSON.stringify({ os: 'ZothOS-Lite v1.3', models: 56, providers: 8, amnesic: true, recommendedCloud: 'hermes:deepseek-flash' }, null, 2)],
         'manifest.json',
         { type: 'application/json' }
       );
@@ -1424,7 +1424,7 @@
       bCtx.font = 'bold 14px "IBM Plex Mono", monospace';
       const title =
         streamMode === 'BOOT_A'
-          ? 'ZOTHOS-LITE v1.2 // DEBIAN 13 LIVE TORAM NOSWAP BOOT SEQUENCE'
+          ? 'ZOTHOS-LITE v1.3 // DEBIAN 13 LIVE TORAM NOSWAP BOOT SEQUENCE'
           : 'AZOTH BRAILLE ROUTER // 56 MODELS · 8 PROVIDERS · HERMES DEEPSEEK-FLASH';
       bCtx.fillText(title, 38, 42);
 
@@ -1844,7 +1844,7 @@
     const btnDlDag = document.getElementById('btnDownloadCotDag');
 
     const nodes = [
-      { id: 'N00', tag: 'KERNEL', text: 'ZothOS-Lite v1.2 booted in volatile RAM (toram noswap)', hash: '7f83b1657ff1fc53' },
+      { id: 'N00', tag: 'KERNEL', text: 'ZothOS-Lite v1.3 booted in volatile RAM (toram noswap)', hash: '7f83b1657ff1fc53' },
       { id: 'N01', tag: 'MODELS', text: '56 AI models indexed across 8 cloud & LAN providers (hermes:deepseek-flash ready)', hash: '3c2a5b1b6f0e4b7b' },
       { id: 'N02', tag: 'STORAGE', text: 'Internal NVMe unmounted; external /mnt/zoth-ext standby', hash: '9a4d2c81e0f571b2' }
     ];
@@ -1893,7 +1893,7 @@
     });
 
     btnDlDag?.addEventListener('click', () => {
-      downloadBlob(`zoth-cot-dag-${Date.now()}.json`, JSON.stringify({ os: 'ZothOS-Lite v1.2', nodes }, null, 2), 'application/json');
+      downloadBlob(`zoth-cot-dag-${Date.now()}.json`, JSON.stringify({ os: 'ZothOS-Lite v1.3', nodes }, null, 2), 'application/json');
       flashButtonLabel(btnDlDag, '✓ Saved .json', '⬇ Export .json');
     });
 
@@ -1906,7 +1906,7 @@
     const signOut = document.getElementById('coldSignSeal');
 
     async function computeSeal() {
-      const msg = (signInput && signInput.value.trim()) || 'ZothOS-Lite v1.2';
+      const msg = (signInput && signInput.value.trim()) || 'ZothOS-Lite v1.3';
       const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(msg));
       const arr = Array.from(new Uint8Array(hashBuf));
       const hex = bytesToHex(arr);
@@ -2000,7 +2000,7 @@
     btnDlTier?.addEventListener('click', () => {
       const sh = [
         '#!/usr/bin/env bash',
-        `# ZothOS-Lite v1.2 Hardware Tier Setup (${activeTierKey.toUpperCase()})`,
+        `# ZothOS-Lite v1.3 Hardware Tier Setup (${activeTierKey.toUpperCase()})`,
         '# Runs inside volatile RAM (toram noswap) — wiped on power-off',
         'set -euo pipefail',
         'zoth-lite-welcome --check',
@@ -2028,8 +2028,8 @@
 
     if (typeof window.createSovereignTutorial === 'function') {
       const tour = window.createSovereignTutorial({
-        toolId: 'zothos-lite-v12',
-        toolName: 'Welcome to ZothOS-Lite v1.2',
+        toolId: 'zothos-lite-v13',
+        toolName: 'Welcome to ZothOS-Lite v1.3',
         tagline: 'Debian 13 Live · toram noswap · Paper Ivory #F7F7F4 & Black Ink #000000',
         steps: [
           {

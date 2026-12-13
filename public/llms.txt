@@ -1,12 +1,14 @@
-# ZothOS-Lite v1.2 — Tails-Style Amnesic Monotone Linux OS (Debian 13 Live · RAM-Only)
+# ZothOS-Lite v1.3 — Dual-Boot Sandbox & ZothNet Privacy Edition (Debian 13 Live · RAM-Only)
 
-> Ultra-lightweight amnesic RAM-only Linux operating system (`toram noswap`) designed strictly in Paper Ivory (`#F7F7F4`) and Pure Black Ink (`#000000`) with 2px solid borders, Ordered Bayer 8x8 dither, and Unicode `U+2800` Braille. Pre-configured for 56 curated AI models across 8 cloud & LAN providers, volatile RAM key isolation, first-boot onboarding (`zoth-lite-welcome`), ZothNet encrypted P2P mesh (`:8102`), and intentional external USB/NVMe & cloud persistence (`zoth-lite-storage`).
+> Ultra-lightweight amnesic RAM-only Linux operating system (`toram noswap`) designed strictly in Paper Ivory (`#F7F7F4`) and Pure Black Ink (`#000000`) with 2px solid borders, Ordered Bayer 8x8 dither, and Unicode `U+2800` Braille. Pre-configured with ZothNet Tor-grade volatile RAM Ed25519/X25519 `.zoth` ephemeral identity rotation (`zoth-lite-net`) over 3/5-hop Sphinx routing + cover-traffic chaff, dual-boot `/mnt/zoth-dev` sandbox readiness telemetry, 56 curated AI models across 8 cloud & LAN providers, volatile RAM key isolation, first-boot onboarding (`zoth-lite-welcome`), and intentional external USB/NVMe & cloud persistence (`zoth-lite-storage`).
 
 ## Core OS Specifications
 - **Canonical Website**: https://zothos-lite.nullai.tech
 - **Source & ISO Builder**: https://github.com/1nc0gn30/zothos-lite | https://github.com/NullAITech/zothos-lite
 - **OS Base & Kernel**: Debian 13 Trixie Live · Linux 6.12 amd64 (`boot=live components toram noswap slab_nomerge init_on_free=1`)
 - **Design System**: Tails-style Amnesic Monotone (`#F7F7F4` Paper Ivory, `#000000` Black Ink, `SWCursor` X11 hardware-agnostic visibility, Unicode `U+2800` Braille TUI)
+- **ZothNet Privacy Enclave**: Volatile RAM-only Ed25519 + X25519 `.zoth` identity (`/dev/shm` / sandbox `TMPDIR`, zero persistent private key writes), 3-Hop Sphinx + Adaptive Chaff (`4.2 pps`) & 5-Hop Paranoid (`12.0 pps`), one-click RAM scrub rotation (`POST /api/privacy/new-identity`)
+- **Dual-Boot Sandbox Isolation**: `/mnt/zoth-dev` vs primary `/` mount telemetry and `/mnt/zoth-dev/iso-builds` dry-run readiness (`GET /api/sandbox/iso-readiness`)
 - **Thermal Guardrail**: Server-enforced CPU thermal ceiling (`80°C` throttle / `85°C` pause)
 - **License & Access**: 100% Free & Open-Access (MIT, Zero Paywalls)
 - **Architect**: 1nc0gn30 (`@1nc0gn30`) • NullAI Platform (`https://nullai.tech`)
@@ -23,6 +25,7 @@ Keys are stored strictly in volatile RAM (`/run/user/$UID/zoth-keys.env` or `/de
 8. **Groq LPU (`groq`, 7 models)**: `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `deepseek-r1-distill-llama-70b`, `qwen-qwq-32b`, `qwen-2.5-coder-32b`, `gemma2-9b-it`, `mixtral-8x7b-32768`
 
 ## Built-In OS CLI & Browser Workstation Utilities
+- `zoth-lite-net`: Tor-grade volatile RAM Ed25519/X25519 `.zoth` identity enclave, 3/5-hop Sphinx circuit builder & RAM scrub CLI
 - `zoth-lite-welcome`: Interactive 5-step first-boot onboarding & hardware tier recommender
 - `zoth-lite-models`: 56-model / 8-provider router & volatile RAM key enclave CLI
 - `zoth-lite-storage`: External USB/NVMe safe mounter (`/mnt/zoth-ext`) & SHA-256 / `rclone` cloud sync
