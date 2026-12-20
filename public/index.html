@@ -26,6 +26,62 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700;800&family=Space+Grotesk:wght@500;600;700;800&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="style.css">
+  <style>
+    .zoth-return-bar {
+      background: #08080B;
+      color: #FAF8F3;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.35);
+      padding: 8px 16px;
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-size: 12px;
+      position: relative;
+      z-index: 50;
+    }
+    .zoth-return-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .zoth-return-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #FAF8F3;
+      text-decoration: none;
+      font-weight: 700;
+    }
+    .zoth-return-ctx {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid rgba(212, 175, 55, 0.4);
+      color: #F5E6AB;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .zoth-return-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .zoth-return-link {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+    }
+    .zoth-return-link--primary { background: #D4AF37; color: #08080B; }
+    .zoth-return-link--ghost { background: rgba(255,255,255,0.08); color: #FAF8F3; border: 1px solid rgba(255,255,255,0.2); }
+  </style>
 
   <!-- AEO & SEO Schema.org Graph (1nc0gn30 & NullAI Platform Only) -->
   <script type="application/ld+json">
@@ -85,6 +141,23 @@
   </script>
 </head>
 <body>
+  <!-- Unified Zoth by NullAI Product Return Bar -->
+  <nav class="zoth-return-bar" aria-label="Zoth by NullAI Product Navigation">
+    <div class="zoth-return-inner">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <a class="zoth-return-brand" href="https://zoth.tech" target="_blank" rel="noopener noreferrer">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" role="img" aria-label="Zoth" viewBox="0 0 100 100"><title>Zoth</title><path fill="#D4AF37" d="M20 6H69L46 27H2ZM77 6H98V25L23 94H2V75ZM54 73H98L80 94H31Z"/></svg>
+          <span>Zoth</span>
+        </a>
+        <span class="zoth-return-ctx">Portable · ZothOS-Lite</span>
+        <a href="https://nullai.tech" target="_blank" rel="noopener noreferrer" style="color:#9CA3AF;text-decoration:none;font-size:11px;">by NullAI · nullai.sns</a>
+      </div>
+      <div class="zoth-return-actions">
+        <a class="zoth-return-link zoth-return-link--primary" href="https://zoth.tech/app" target="_blank" rel="noopener noreferrer">Open Zoth</a>
+        <a class="zoth-return-link zoth-return-link--ghost" href="https://zoth.tech/get" target="_blank" rel="noopener noreferrer">Get Zoth</a>
+      </div>
+    </div>
+  </nav>
 
   <!-- Paper Ivory Graph Grid Backdrop -->
   <div class="bg-grid" aria-hidden="true"></div>
