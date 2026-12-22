@@ -1,7 +1,7 @@
 /**
  * 🛡️ ZOTHOS-LITE v1.3 — DUAL-BOOT SANDBOX & ZOTHNET PRIVACY EDITION
  * Design Language: Paper Ivory (#F7F7F4) · Pure Black Ink (#000000) · Bayer Dither · Unicode U+2800 Braille
- * 1:1 Parity with bin/zoth-lite-net, zoth-lite-models (56 Models / 8 Providers), zoth-lite-welcome, zoth-lite-storage, zoth-lite-pkg, zothnet
+ * 1:1 Parity with bin/zoth-lite-net, zoth-lite-models (58 Models / 9 Providers), zoth-lite-welcome, zoth-lite-storage, zoth-lite-pkg, zothnet
  * Engineered by 1nc0gn30 (@1nc0gn30) • NullAI Platform
  */
 
@@ -149,9 +149,7 @@
         beatsEl.textContent = `@${beats.toString().padStart(3, '0')}.beats`;
       }
       if (ramEl && !liveHostRamText) {
-        const jitter = Math.sin(now.getTime() / 5000) * 0.08;
-        const used = (1.18 + jitter).toFixed(2);
-        ramEl.textContent = `${used} GB / 8.0 GB (toram preview)`;
+        ramEl.textContent = 'host RAM pending';
       }
     }
 
@@ -169,7 +167,7 @@
       tag: 'READY',
       eyes: ['⣾⣿⣷', '⣏⣉⣹'],
       mouth: '⠶⠶⠶',
-      status: 'Volatile tmpfs active. 56 models across 8 providers indexed in zoth-lite-models.'
+      status: 'Workstation ready. 58 models across 9 providers indexed in zoth-lite-models.'
     },
     THINKING: {
       tag: 'ROUTER',
@@ -305,9 +303,12 @@
       updateHopButtons(Number(c.hops || 3));
 
       if (toramBadgeEl) {
-        toramBadgeEl.textContent = zdt.verified !== false
+        const toramLive = Boolean(zdt.toramFlagDetected && zdt.noswapFlagDetected && Number(zdt.swapTotalKb) === 0 && zdt.verified === true);
+        toramBadgeEl.textContent = toramLive
           ? '● TORAM NOSWAP · ZERO DISK TRACE'
-          : '● TORAM CHECK PENDING';
+          : '● HOST PROCESS · TORAM FLAG ABSENT';
+        const hudBadge = document.querySelector('.amnesic-top-hud .hud-badge');
+        if (hudBadge) hudBadge.textContent = toramBadgeEl.textContent;
       }
       if (thermalBadgeEl) {
         thermalBadgeEl.textContent = `THERMAL GUARD: ${guard.throttleC}°C / ${guard.pauseC}°C SERVER-SIDE`;
@@ -359,15 +360,6 @@
       const hashBuf = await crypto.subtle.digest('SHA-256', rand);
       const fp = bytesToHex(new Uint8Array(hashBuf));
       const shortFp = fp.slice(0, 16).toUpperCase().match(/.{1,4}/g).join(':');
-      const relays = (hops === 5
-        ? ['entry-guard', 'sphinx-mix-1', 'sphinx-mix-2', 'sphinx-mix-3', 'rendezvous-exit']
-        : ['entry-guard', 'sphinx-mix-1', 'rendezvous-exit']
-      ).map((role, i) => ({
-        hop: i + 1,
-        role,
-        relayId: `zrelay-${fp.slice(i * 6, i * 6 + 6)}`,
-        region: ['ch', 'is', 'se', 'de', 'nl'][i % 5]
-      }));
       renderPrivacyState({
         absoluteGuard: { throttleC: 80, pauseC: 85, enforced: 'server-side' },
         wipedAt: offlineRotationCount > 0 ? new Date().toISOString() : null,
@@ -379,16 +371,16 @@
         },
         circuit: {
           hops,
-          mode: hops === 5 ? '5-Hop Paranoid' : '3-Hop Sphinx + Chaff',
-          chaffProfile: hops === 5 ? 'constant-rate-paranoid' : 'adaptive-poisson',
-          chaffRatePps: hops === 5 ? 12.0 : 4.2,
+          mode: 'Browser preview · no live circuit',
+          chaffProfile: 'none',
+          chaffRatePps: 0,
           sphinxPacketBytes: 1024,
           torSocksPort: 9050,
-          relays
+          relays: []
         },
-        zeroDiskTrace: { verified: true, privateKeysOnDisk: 0, enclaveBacking: 'browser-webcrypto-ram' },
-        ramHeadroom: { totalMb: 8192, freeMb: 6400, freePercent: 78.1 },
-        sandboxMount: { isolated: true, sandboxMounted: false, sandboxAvailGb: null }
+        zeroDiskTrace: { verified: false, toramFlagDetected: false, noswapFlagDetected: false, swapTotalKb: null, privateKeysOnDisk: null, enclaveBacking: 'browser-preview' },
+        ramHeadroom: { totalMb: 0, freeMb: 0, freePercent: null },
+        sandboxMount: { isolated: false, sandboxMounted: false, sandboxAvailGb: null }
       }, null);
     }
 
@@ -465,7 +457,7 @@
   }
 
   // =========================================================================
-  // 3. 56 CURATED AI MODELS ACROSS 8 PROVIDERS (1:1 WITH bin/zoth-lite-models)
+  // 3. 58 CURATED AI MODELS ACROSS 9 PROVIDERS (1:1 WITH bin/zoth-lite-models)
   // =========================================================================
   const AI_PROVIDERS = {
     ollama: {
@@ -495,6 +487,17 @@
         'hermes-3-llama-3.1-405b',
         'hermes-3-llama-3.1-70b',
         'hermes-3-llama-3.1-8b'
+      ]
+    },
+    agy: {
+      name: 'AGY CLI',
+      envKey: '',
+      endpoint: 'cli:agy',
+      authMode: 'cli',
+      binary: 'agy',
+      models: [
+        'gemini-4-neon-high',
+        'claude-sonnet-5-5-medium'
       ]
     },
     deepseek: {
@@ -632,7 +635,8 @@
 
     function renderChips() {
       const totalCurated = countCuratedModels();
-      const allChip = `<button type="button" class="prov-chip ${providerFilter === 'all' ? 'is-active' : ''}" data-provider="all">All 8 Providers (${Number(totalCurated) || 0})</button>`;
+      const providerCount = Object.keys(AI_PROVIDERS).length;
+      const allChip = `<button type="button" class="prov-chip ${providerFilter === 'all' ? 'is-active' : ''}" data-provider="all">All ${providerCount} Providers (${Number(totalCurated) || 0})</button>`;
       const eachChip = Object.entries(AI_PROVIDERS)
         .map(([id, p]) => {
           const count = id === 'openrouter' && liveOpenRouterModels.length > 0 ? liveOpenRouterModels.length : p.models.length;
@@ -818,14 +822,14 @@
           populateModels(searchInput ? searchInput.value : '');
           btnFetchLive.textContent = `✓ Synced +${liveOpenRouterModels.length} IDs`;
           if (consoleOutput) {
-            consoleOutput.textContent = `[OPENROUTER LIVE SYNC] Loaded ${liveOpenRouterModels.length} live OpenRouter model IDs alongside the 7 other providers.`;
+            consoleOutput.textContent = `[OPENROUTER LIVE SYNC] Loaded ${liveOpenRouterModels.length} live OpenRouter model IDs alongside the ${Object.keys(AI_PROVIDERS).length - 1} other providers.`;
           }
         }
       } catch (err) {
         btnFetchLive.disabled = false;
         btnFetchLive.textContent = '⟳ Retry OpenRouter Sync';
         if (consoleOutput) {
-          consoleOutput.textContent = `[OFFLINE NOTICE] Could not reach OpenRouter registry (${err.message}). All 56 built-in curated models remain active.`;
+          consoleOutput.textContent = `[OFFLINE NOTICE] Could not reach OpenRouter registry (${err.message}). All ${countCuratedModels()} built-in curated models remain active.`;
         }
       }
     });
@@ -846,7 +850,8 @@
       // Prevent HTTPS -> HTTP loopback Mixed-Content browser errors when hosted on https://zothos-lite.nullai.tech
       const isHttpsToHttpLocal =
         location.protocol === 'https:' && /^http:\/\/(127\.0\.0\.1|localhost|192\.168\.|10\.)/i.test(endpoint);
-      const canTryLive = !isHttpsToHttpLocal && (Boolean(apiKey) || (activeProvider === 'ollama' && location.protocol === 'http:'));
+      const isCliProvider = String(endpoint).startsWith('cli:') || AI_PROVIDERS[activeProvider]?.authMode === 'cli';
+      const canTryLive = !isCliProvider && !isHttpsToHttpLocal && (Boolean(apiKey) || (activeProvider === 'ollama' && location.protocol === 'http:'));
 
       if (canTryLive) {
         try {
@@ -1425,7 +1430,7 @@
       const title =
         streamMode === 'BOOT_A'
           ? 'ZOTHOS-LITE v1.3 // DEBIAN 13 LIVE TORAM NOSWAP BOOT SEQUENCE'
-          : 'AZOTH BRAILLE ROUTER // 56 MODELS · 8 PROVIDERS · HERMES DEEPSEEK-FLASH';
+          : 'AZOTH BRAILLE ROUTER // 58 MODELS · 9 PROVIDERS · HERMES DEEPSEEK-FLASH';
       bCtx.fillText(title, 38, 42);
 
       bCtx.fillStyle = '#000000';

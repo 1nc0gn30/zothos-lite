@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ZothOS-Lite v1.1 — automated end-to-end verification harness.
+ * ZothOS-Lite v1.3 — automated end-to-end verification harness.
  *
  *   node bin/verify-zothos-lite.mjs          (or: npm test)
  *
@@ -289,8 +289,8 @@ async function checkContracts() {
 
   // v1.3 ZothNet Privacy & Sandbox ISO Readiness endpoints
   const { body: pBefore } = await getJson(`${BASE}/api/privacy/status`);
-  record('privacy/status: ephemeral .zoth identity & zero-disk trace verified',
-    Boolean(pBefore?.ok && /^[0-9a-f]{20}\.zoth$/.test(pBefore.identity?.zothAddress || '') && pBefore.zeroDiskTrace?.verified === true),
+  record('privacy/status: ephemeral .zoth identity; toram verified matches kernel flags',
+    Boolean(pBefore?.ok && /^[0-9a-f]{20}\.zoth$/.test(pBefore.identity?.zothAddress || '') && pBefore.zeroDiskTrace && pBefore.zeroDiskTrace.verified === Boolean(pBefore.zeroDiskTrace.toramFlagDetected && pBefore.zeroDiskTrace.noswapFlagDetected && pBefore.zeroDiskTrace.swapTotalKb === 0)),
     `zothAddress=${pBefore?.identity?.zothAddress} hops=${pBefore?.circuit?.hops}`);
 
   const rot = await postJson(`${BASE}/api/privacy/new-identity`, { hops: 3 });
@@ -477,7 +477,7 @@ async function checkLiveUi() {
       await send('Page.navigate', { url: `${BASE}/` });
       await sleep(2200);
       for (let w = 0; w < 20; w++) {
-        const ready = await evaluate(`document.readyState === 'complete' && Boolean(document.getElementById('privacyZothAddress')) && (document.getElementById('privacyZothAddress').textContent || '').endsWith('.zoth') && document.querySelectorAll('#modelSelect option').length >= 56`);
+        const ready = await evaluate(`document.readyState === 'complete' && Boolean(document.getElementById('privacyZothAddress')) && (document.getElementById('privacyZothAddress').textContent || '').endsWith('.zoth') && document.querySelectorAll('#modelSelect option').length >= 58`);
         if (ready) break;
         await sleep(300);
       }
@@ -504,8 +504,8 @@ async function checkLiveUi() {
       record(`${where}: interactive workstation controls rendered`,
         Number(m.buttonCount) >= 40 && m.hasSwarm && m.hasAvPlayer && m.hasZothNet && m.hasStorage,
         `buttons=${m.buttonCount} hasSwarm=${m.hasSwarm} hasAvPlayer=${m.hasAvPlayer} hasZothNet=${m.hasZothNet} hasStorage=${m.hasStorage}`);
-      record(`${where}: model dropdown exposes all 56 curated models across 8 providers`,
-        Number(m.modelOptionCount) >= 56,
+      record(`${where}: model dropdown exposes all 58 curated models across 9 providers`,
+        Number(m.modelOptionCount) >= 58,
         `modelOptionCount=${m.modelOptionCount}`);
       record(`${where}: Sovereign Privacy & Sandbox Enclave rendered with live .zoth identity`,
         Boolean(m.hasPrivacyEnclave && m.privacyZothAddress && m.privacyZothAddress.endsWith('.zoth')),
@@ -594,11 +594,11 @@ function checkOsCliAndHygiene() {
 
   const cliChecks = [
     { name: 'zoth-lite-net --json (ephemeral .zoth identity + Sphinx circuit)', cmd: path.join(ROOT, 'bin/zoth-lite-net'), args: ['--json'], check: (j) => j.ok === true && /^[0-9a-f]{20}\.zoth$/.test(j.identity?.zothAddress || '') && j.zeroDiskAudit?.verified === true },
-    { name: 'zoth-lite-models --json (56 models / 8 providers)', cmd: path.join(ROOT, 'bin/zoth-lite-models'), args: ['--json'], check: (j) => j.ok === true && j.providers_count === 8 && j.models_count >= 48 },
+    { name: 'zoth-lite-models --json (58 models / 9 providers)', cmd: path.join(ROOT, 'bin/zoth-lite-models'), args: ['--json'], check: (j) => j.ok === true && j.providers_count === 9 && j.models_count === 58 },
     { name: 'zoth-lite-welcome --json (5-chapter onboarding)', cmd: path.join(ROOT, 'bin/zoth-lite-welcome'), args: ['--json'], check: (j) => j.ok === true && Array.isArray(j.chapters) && j.chapters.length === 5 },
     { name: 'zoth-lite-storage --json (USB/NVMe + cloud sync)', cmd: path.join(ROOT, 'bin/zoth-lite-storage'), args: ['--json'], check: (j) => j.ok === true && Array.isArray(j.devices) },
     { name: 'zoth-lite-pkg --json (modular tool installer)', cmd: path.join(ROOT, 'bin/zoth-lite-pkg'), args: ['--json'], check: (j) => j.ok === true && Array.isArray(j.optional_tools) && j.optional_tools.length >= 8 },
-    { name: 'zothos-lite --json (v1.2 CLI parity)', cmd: path.join(ROOT, 'bin/zothos-lite'), args: ['--json'], check: (j) => j.ai_providers_count === 8 && j.ai_models_count >= 48 },
+    { name: 'zothos-lite --json (v1.3 CLI parity)', cmd: path.join(ROOT, 'bin/zothos-lite'), args: ['--json'], check: (j) => j.ai_providers_count === 9 && j.ai_models_count === 58 },
     { name: 'zothos-lite-tui --json (monotone #F7F7F4/#000000)', cmd: path.join(ROOT, 'bin/zothos-lite-tui'), args: ['--json'], check: (j) => j.theme?.paper_ivory === '#F7F7F4' && j.theme?.black_ink === '#000000' },
   ];
 

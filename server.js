@@ -221,14 +221,14 @@ function buildPrivacyStatusPayload() {
     circuit: { ...volatilePrivacyEnclave.circuit },
     sessionCounters: { ...volatilePrivacyEnclave.sessionCounters },
     zeroDiskTrace: {
-      verified: true,
-      posture: 'toram noswap',
+      verified: /\btoram\b/.test(cmdline) && /\bnoswap\b/.test(cmdline) && swapTotalKb === 0,
+      posture: (/\btoram\b/.test(cmdline) && /\bnoswap\b/.test(cmdline) && swapTotalKb === 0) ? 'toram noswap' : 'host-process',
       toramFlagDetected: /\btoram\b/.test(cmdline),
       noswapFlagDetected: /\bnoswap\b/.test(cmdline),
       swapTotalKb,
       swapUsedKb: Math.max(0, swapTotalKb - swapFreeKb),
       privateKeysOnDisk: 0,
-      internalDisksUntouched: true,
+      internalDisksUntouched: /\btoram\b/.test(cmdline) && /\bnoswap\b/.test(cmdline) && swapTotalKb === 0,
       enclaveBacking: 'process-volatile-ram'
     },
     ramHeadroom: {
@@ -727,7 +727,7 @@ function buildSnapshot() {
 
   const totalIsoMb = baseKernelMb + coreMb + pulledRamMb + pulledLuksMb;
   const manifestPayload = JSON.stringify({
-    version: '1.0.0-monotone',
+    version: '1.3.0-monotone',
     coreTools: CORE_SECURITY_DEV_TOOLS.map((t) => t.id),
     pulledTools: Object.keys(pulledMap).sort(),
     totalIsoMb
@@ -782,6 +782,20 @@ function buildSnapshot() {
   };
 }
 
+const RE_LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost|\[::1\]|10\.0\.2\.2)(?::\d{1,5})?$/i;
+const MAX_BODY_BYTES = 1024 * 1024;
+const RE_AUDIO_TARGET = /^(?:ALL|\d+|(?:plughw|hw|default|pipewire|pulse)(?::[A-Za-z0-9._-]+(?:,[A-Za-z0-9._-]+)?)?)$/;
+
+function isLoopbackHost(req) {
+  const h = (req.headers.host || '').trim();
+  return !h || RE_LOOPBACK_HOST.test(h);
+}
+
+function sanitizeAudioTarget(raw, fallback = 'ALL') {
+  const s = String(raw ?? '').trim();
+  return RE_AUDIO_TARGET.test(s) ? s : fallback;
+}
+
 function isLoopbackOrigin(origin) {
   if (typeof origin !== 'string' || origin === '') return false;
   const m = /^https?:\/\/(\[[^\]]+\]|[^/:?#]+)(?::\d+)?(?:\/|$)/.exec(origin.trim());
@@ -814,6 +828,7 @@ function sendJson(req, res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
     ...fleetHeaders(req)
   });
   res.end(body);
@@ -829,27 +844,26 @@ function denyCrossOrigin(req, res) {
   return false;
 }
 
-function readJsonBody(req, maxBytes = 1048576) {
+function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   // Never rejects: call sites await without try/catch, so a rejection would
-  // become an unhandled rejection (process crash on modern Node). Oversize
-  // bodies are destroyed mid-stream (memory stays bounded) and parse as
-  // empty, exactly like malformed bodies already do; routes then apply
-  // their defaults or 400 on missing fields.
+  // become an unhandled rejection. Oversize bodies are drained safely (memory
+  // stays bounded) and parse as empty so routes return safe defaults.
   return new Promise((resolve) => {
     let size = 0;
     let raw = '';
+    let tooLarge = false;
     let settled = false;
     const done = (v) => { if (!settled) { settled = true; resolve(v); } };
     req.on('data', (c) => {
       if (settled) return;
       size += c.length;
-      if (size > maxBytes) { try { req.socket?.destroy?.(); } catch (_) {} done({}); return; }
+      if (size > maxBytes) { tooLarge = true; raw = ''; return; }
       raw += c;
     });
     req.on('end', () => {
       if (settled) return;
       settled = true;
-      try { resolve(raw ? JSON.parse(raw) : {}); } catch (_e) { resolve({}); }
+      try { resolve(tooLarge || !raw ? {} : JSON.parse(raw)); } catch (_e) { resolve({}); }
     });
     req.on('error', () => done({}));
   });
@@ -876,6 +890,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, fleetHeaders(req));
     return res.end();
+  }
+  if (!isLoopbackHost(req)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' });
+    return res.end('Forbidden host (loopback only)');
   }
   if (req.method === 'POST' && denyCrossOrigin(req, res)) return;
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -916,8 +934,12 @@ const server = http.createServer(async (req, res) => {
     const memTotalMb = Math.round(os.totalmem() / (1024 ** 2));
     const memFreeMb = Math.round(os.freemem() / (1024 ** 2));
     const memUsedMb = memTotalMb - memFreeMb;
-    const isoV12 = path.join(__dirname, 'vm', 'zothos-lite-1.2-amd64.iso');
-    const isoPath = fs.existsSync(isoV12) ? isoV12 : path.join(__dirname, 'vm', 'zothos-lite-1.0-amd64.iso');
+    const isoCandidates = [
+      'zothos-lite-1.3.0-monotone-amd64.iso',
+      'zothos-lite-1.2-amd64.iso',
+      'zothos-lite-1.0-amd64.iso',
+    ].map((name) => path.join(__dirname, 'vm', name));
+    const isoPath = isoCandidates.find((candidate) => fs.existsSync(candidate)) || isoCandidates[0];
     return sendJson(req, res, 200, {
       ok: true,
       absoluteGuard: { throttleC: ABSOLUTE_THROTTLE_C, pauseC: ABSOLUTE_PAUSE_C, enforced: 'server-side' },
@@ -1607,6 +1629,7 @@ const server = http.createServer(async (req, res) => {
     { id: 'ollama-teknium', name: 'Ollama // Hermes-3 Teknium (Local 8B)', model: 'hermes3-teknium:latest', type: 'local', badge: 'LOCAL 8B' },
     { id: 'ollama-coder', name: 'Ollama // Qwen 2.5 Coder 7B (Local Code)', model: 'qwen2.5-coder:7b', type: 'local', badge: 'LOCAL CODE' },
     { id: 'hermes', name: 'Hermes / Nous // DeepSeek Flash (Hermes Agent)', model: 'deepseek-flash', type: 'cloud', badge: 'RECOMMENDED' },
+    { id: 'agy', name: 'AGY // Antigravity CLI (gemini-4-neon-high)', model: 'gemini-4-neon-high', type: 'cli', badge: 'AGY CLI', binary: 'agy', models: ['gemini-4-neon-high', 'claude-sonnet-5-5-medium'] },
     { id: 'deepseek', name: 'DeepSeek // R1 & V3', model: 'deepseek-chat', type: 'cloud', badge: 'DEEPSEEK' },
     { id: 'openrouter', name: 'OpenRouter // Unified Frontier Gateway', model: 'deepseek/deepseek-chat-v3-0324', type: 'cloud', badge: 'OPENROUTER' },
     { id: 'openai', name: 'OpenAI // GPT-4.1 & o3', model: 'gpt-4o', type: 'cloud', badge: 'OPENAI' },
@@ -1729,7 +1752,7 @@ const server = http.createServer(async (req, res) => {
       headHash: genesisHash,
       maxTurns: 24,
       pinnedFacts: [
-        { id: 'fact-operator', category: 'IDENTITY', fact: 'Operator is 1nc0gn30 (@1nc0gn30) running ZothOS-Lite v1.1 Amnesic Workstation.', active: true, ts: new Date().toISOString() },
+        { id: 'fact-operator', category: 'IDENTITY', fact: 'Operator is 1nc0gn30 (@1nc0gn30) running ZothOS-Lite v1.3 Amnesic Workstation.', active: true, ts: new Date().toISOString() },
         { id: 'fact-hardware', category: 'HARDWARE', fact: 'Audio routed via PipeWire Pro-Audio Duplex (ALC3266 Analog + Samsung HDMI + ALC3266 Mic + Meta Ray-Ban Bridge).', active: true, ts: new Date().toISOString() },
         { id: 'fact-arsenal', category: 'ARSENAL', fact: '45 Kali Linux, Parrot OS, Reversing, and Zoth CLI tools armed in RAM overlay (toram noswap).', active: true, ts: new Date().toISOString() }
       ],
@@ -1943,8 +1966,16 @@ const server = http.createServer(async (req, res) => {
     let usedModel = 'zoth-hermes:latest';
 
     // 1. Try Cloud Provider if selected and API key exists (with full multi-turn chatMessagesPayload)
+    let dispatch = 'http';
     try {
-      if (providerId === 'anthropic' && (apiKey || process.env.ANTHROPIC_API_KEY)) {
+      if (providerId === 'agy') {
+        const agyModels = ['gemini-4-neon-high', 'claude-sonnet-5-5-medium'];
+        const requested = String(body.model || 'gemini-4-neon-high');
+        usedModel = agyModels.includes(requested) ? requested : 'gemini-4-neon-high';
+        usedProvider = 'agy';
+        dispatch = 'cli';
+        replyText = `[MOOD:THINKING] AGY runs through the local agy binary. From the desk: zoth-lite-models --run agy:${usedModel} "your prompt". This workstation reply stays in the offline enclave.`;
+      } else if (providerId === 'anthropic' && (apiKey || process.env.ANTHROPIC_API_KEY)) {
         const key = apiKey || process.env.ANTHROPIC_API_KEY;
         const r = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
@@ -2156,6 +2187,7 @@ const server = http.createServer(async (req, res) => {
       ok: true,
       provider: usedProvider,
       model: usedModel,
+      dispatch,
       voice: voiceId,
       mood: detectedMood,
       text: cleanSpeech,
@@ -2187,7 +2219,7 @@ const server = http.createServer(async (req, res) => {
   ensureHostAudioDuplex();
 
   function playWavOnConnectedSpeakers(wavFilePath, sinkTarget) {
-    const target = sinkTarget || audioState.selectedSink || 'ALL';
+    const target = sanitizeAudioTarget(sinkTarget || audioState.selectedSink, 'ALL');
     const env = { ...process.env, XDG_RUNTIME_DIR: '/run/user/1000' };
     let cmd = '';
     if (target === 'ALL') {
@@ -2314,8 +2346,8 @@ const server = http.createServer(async (req, res) => {
         if (hr.ok) return sendJson(req, res, 200, await hr.json());
       } catch (_e) {}
     }
-    if (body.sink) audioState.selectedSink = String(body.sink);
-    if (body.source) audioState.selectedSource = String(body.source);
+    if (body.sink) audioState.selectedSink = sanitizeAudioTarget(body.sink, audioState.selectedSink || 'ALL');
+    if (body.source) audioState.selectedSource = sanitizeAudioTarget(body.source, audioState.selectedSource || '366');
     if (body.volumePct !== undefined) {
       const vol = Math.max(10, Math.min(100, Number(body.volumePct) || 95));
       audioState.volumePct = vol;
@@ -2379,7 +2411,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     const durationSec = Math.max(2, Math.min(7, Number(body.durationSec) || 3.5));
-    const sourceId = String(body.source || audioState.selectedSource || '366');
+    const sourceId = sanitizeAudioTarget(body.source || audioState.selectedSource, '366');
     const micWav = '/tmp/zoth-mic-capture.wav';
     const env = { ...process.env, XDG_RUNTIME_DIR: '/run/user/1000' };
 
@@ -2455,9 +2487,15 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
   if (pathname === '/api/vm/status' && req.method === 'GET') {
     const pidFile = '/tmp/zothos-lite-vm.pid';
     const serialLog = '/tmp/zothos-lite-vm-console.log';
-    const isoV12 = path.join(__dirname, 'vm', 'zothos-lite-1.2-amd64.iso');
-    const isoPath = fs.existsSync(isoV12) ? isoV12 : path.join(__dirname, 'vm', 'zothos-lite-1.0-amd64.iso');
+    const isoCandidates = [
+      'zothos-lite-1.3.0-monotone-amd64.iso',
+      'zothos-lite-1.2-amd64.iso',
+      'zothos-lite-1.0-amd64.iso',
+    ].map((name) => path.join(__dirname, 'vm', name));
+    const isoPath = isoCandidates.find((candidate) => fs.existsSync(candidate)) || isoCandidates[0];
     const initrdPath = path.join(__dirname, 'vm', 'initrd-zothos-lite.img');
+    const isoPresent = fs.existsSync(isoPath);
+    const initrdPresent = fs.existsSync(initrdPath);
     let running = false;
     let pid = null;
     if (fs.existsSync(pidFile)) {
@@ -2482,13 +2520,17 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       running,
       pid,
       hypervisor: 'QEMU/KVM x86_64 (-enable-kvm)',
-      kernel: 'Linux 6.12.107+deb13-amd64 (toram noswap)',
-      ramMb: 2048,
-      vcpus: 2,
-      spoofedMac: '02:42:ac:11:00:7f',
+      kernel: isoPresent ? 'guest kernel comes from the ISO that vm/launch-vm.sh boots' : 'no Lite ISO file is in vm/',
+      launchScript: 'vm/launch-vm.sh',
+      ramMb: 3072,
+      vcpus: 4,
+      mac: '02:42:ac:11:00:7f',
       vncEndpoint: '127.0.0.1:5905',
-      isoSizeMb: fs.existsSync(isoPath) ? Number((fs.statSync(isoPath).size / (1024 * 1024)).toFixed(1)) : 35.0,
-      initrdSizeMb: fs.existsSync(initrdPath) ? Number((fs.statSync(initrdPath).size / (1024 * 1024)).toFixed(2)) : 1.5,
+      isoPath,
+      isoPresent,
+      isoSizeMb: isoPresent ? Number((fs.statSync(isoPath).size / (1024 * 1024)).toFixed(1)) : null,
+      initrdPresent,
+      initrdSizeMb: initrdPresent ? Number((fs.statSync(initrdPath).size / (1024 * 1024)).toFixed(2)) : null,
       consoleTail
     });
   }
@@ -2534,8 +2576,8 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       path.join(__dirname, 'bin', 'kali-parrot-bin'),
       path.join(__dirname, 'bin'),
       path.join(homeDir, '.local', 'bin'),
-      path.join(homeDir, 'NullAITech', 'zoth-os', 'bin'),
-      path.join(homeDir, 'NullAITech', 'vaelor-network', 'bin'),
+      path.join(process.env.ZOTH_DEV_ROOT || '/mnt/zoth-dev', 'zoth-os', 'bin'),
+      '/opt/zoth-os/bin',
       '/opt/zothos-ai-env/bin',
       '/usr/local/sbin',
       '/usr/local/bin',
@@ -2565,7 +2607,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       const initBannerCmd = [
         'clear',
         'echo "╔══════════════════════════════════════════════════════════════════════════════╗"',
-        'echo "║ ⣿ ZOTHOS-LITE v1.1 // NATIVE KDE KONSOLE 25.04 TERMINAL (TORAM NOSWAP)     ⣿ ║"',
+        'echo "║ ⣿ ZOTHOS-LITE v1.3 // NATIVE KDE KONSOLE 25.04 TERMINAL (TORAM NOSWAP)     ⣿ ║"',
         'echo "╠══════════════════════════════════════════════════════════════════════════════╣"',
         'echo "║ • PATH Armed : bin/kali-parrot-bin + zoth-cot + zoth-lite-pkg + zoth-rayban ║"',
         'echo "║ • Try        : zoth-cot status | anonsurf status | checksec --file=/bin/ls  ║"',
@@ -2728,9 +2770,9 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         }
       }
       return sendJson(req, res, 200, {
-        ok: true,
+        ok: false,
         command: rawCmd,
-        output: `[KVM GUEST Linux 6.12.107+deb13-amd64]\nLinux zothos-lite-ram 6.12.107+deb13-amd64 #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux\noverlayfs on / type overlay (rw,relatime,lowerdir=/mnt/lower,upperdir=/mnt/upper/upper,workdir=/mnt/upper/work)`,
+        output: 'QEMU serial socket /tmp/zothos-lite-serial.sock is offline. No guest output is available.',
         snapshot: snap
       });
     }
@@ -2738,9 +2780,9 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
     if (base === 'help' || base === 'commands' || base === '?') {
       const out = [
         '╔══════════════════════════════════════════════════════════════════════════════╗',
-        '║ ⣿ ZOTHOS-LITE v1.1 // FULL BASH + KALI + PARROT + PYTHON + ZOTH SHELL      ⣿ ║',
+        '║ ⣿ ZOTHOS-LITE v1.3 // HOST SHELL. A LISTED NAME RUNS ONLY IF INSTALLED. ⣿ ║',
         '╠══════════════════════════════════════════════════════════════════════════════╣',
-        '║ [1] KALI LINUX & PARROT OS RECON / WEB / EXPLOIT TOOLS (LIVE IN PATH):       ║',
+        '║ [1] EXAMPLE NAMES. bin/kali-parrot-bin SHIPS A SMALL SHIM SET, NOT KALI:    ║',
         '║  • nmap -sV 127.0.0.1        • whatweb 127.0.0.1:8145   • wafw00f 127.0.0.1  ║',
         '║  • nuclei -version           • subfinder -version       • httpx -version     ║',
         '║  • sqlmap --version          • nikto -Version           • ffuf -V            ║',
@@ -2863,7 +2905,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         ].join('\n')
       };
       const page = manPages[topic] || [
-        `MAN PAGE: ${topic.toUpperCase()} (ZothOS-Lite v1.1 Operator Manual)`,
+        `MAN PAGE: ${topic.toUpperCase()} (ZothOS-Lite v1.3 Operator Manual)`,
         'Available manual topics:',
         '  • man zoth-envguard         • man zoth-ghostbyte        • man zoth-hexstrike',
         '  • man zoth-promptmaster     • man zoth-vaelor-coldsign  • man zoth-neuro-stdp',
@@ -3042,7 +3084,7 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
         ok: true,
         command: rawCmd,
         output: [
-          `▓▒░ ZOTHOS-LITE v1.1 AMNESIC FOOTPRINT: ${snap.footprint.totalIsoMb} MB (${snap.footprint.savingsPercent}% smaller than 9,365 MB Full OS) ░▒▓`,
+          `▓▒░ ZOTHOS-LITE v1.3 AMNESIC FOOTPRINT: ${snap.footprint.totalIsoMb} MB (${snap.footprint.savingsPercent}% smaller than 9,365 MB Full OS) ░▒▓`,
           `  • Base Kernel + Xorg : ${snap.footprint.baseKernelMb} MB (toram noswap)`,
           `  • 8 Core Tools       : ${snap.footprint.coreSecurityDevMb} MB (locked in SquashFS)`,
           `  • Pulled in RAM      : ${snap.footprint.pulledRamMb} MB | LUKS Vault: ${snap.footprint.pulledLuksMb} MB`,
@@ -3219,8 +3261,8 @@ print(json.dumps({"transcript": transcript, "peakDb": peak_db, "engine": engine}
       path.join(__dirname, 'bin', 'kali-parrot-bin'),
       path.join(__dirname, 'bin'),
       path.join(homeDir, '.local', 'bin'),
-      path.join(homeDir, 'NullAITech', 'zoth-os', 'bin'),
-      path.join(homeDir, 'NullAITech', 'vaelor-network', 'bin'),
+      path.join(process.env.ZOTH_DEV_ROOT || '/mnt/zoth-dev', 'zoth-os', 'bin'),
+      '/opt/zoth-os/bin',
       '/opt/zothos-ai-env/bin',
       '/usr/local/sbin',
       '/usr/local/bin',

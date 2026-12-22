@@ -215,7 +215,10 @@ test('v1.3 API endpoints /api/privacy/status, POST /api/privacy/new-identity, an
     assert.match(sBody.identity.zothAddress, /^[0-9a-f]{20}\.zoth$/);
     assert.equal(sBody.identity.privateKeyPersistedToDisk, false);
     assert.equal(sBody.circuit.hops, 3);
-    assert.equal(sBody.zeroDiskTrace.verified, true);
+    assert.equal(
+      sBody.zeroDiskTrace.verified,
+      Boolean(sBody.zeroDiskTrace.toramFlagDetected && sBody.zeroDiskTrace.noswapFlagDetected && sBody.zeroDiskTrace.swapTotalKb === 0)
+    );
     assert.ok(sBody.ramHeadroom.totalMb > 0);
     assert.equal(sBody.sandboxMount.sandboxPath, '/mnt/zoth-dev');
 

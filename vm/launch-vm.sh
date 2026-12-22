@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# ZOTHOS-LITE v1.2 // QEMU/KVM AMNESIC RAM-ONLY GUI VM LAUNCHER
-# Boots zothos-lite-1.2-amd64.iso / vmlinuz + initrd-zothos-lite.img in KVM
+# ZOTHOS-LITE v1.3 // QEMU/KVM AMNESIC RAM-ONLY GUI VM LAUNCHER
+# Boots zothos-lite-1.3.0-monotone-amd64.iso / vmlinuz + initrd-zothos-lite.img in KVM
 # with 3072 MB volatile RAM, 4 vCPUs, 0 hard disks, Amnesic RAM OverlayFS,
 # Xorg :0 (1280x800) + ZothOS-Lite Tails-Style Amnesic Monotone Desktop!
 # ==============================================================================
@@ -12,7 +12,8 @@ VM_DIR="${ZOTHOS_LITE_DIR:-$(dirname "$SCRIPT_DIR")}/vm"
 KERNEL="/boot/vmlinuz-6.12.107+deb13-amd64"
 [ ! -f "$KERNEL" ] && KERNEL="/boot/vmlinuz"
 INITRD="$VM_DIR/initrd-zothos-lite.img"
-ISO="$VM_DIR/zothos-lite-1.2-amd64.iso"
+ISO="$VM_DIR/zothos-lite-1.3.0-monotone-amd64.iso"
+[ ! -f "$ISO" ] && ISO="$VM_DIR/zothos-lite-1.2-amd64.iso"
 [ ! -f "$ISO" ] && ISO="$VM_DIR/zothos-lite-1.0-amd64.iso"
 PIDFILE="/tmp/zothos-lite-vm.pid"
 SERIAL_SOCK="/tmp/zothos-lite-serial.sock"
@@ -38,9 +39,9 @@ if [ -n "$XAUTH_FILE" ]; then
   export XAUTHORITY="$XAUTH_FILE"
 fi
 
-echo "[::] Launching ZothOS-Lite v1.2 QEMU/KVM Graphical Virtual Machine (Xorg 1280x800 GUI)..."
+echo "[::] Launching ZothOS-Lite v1.3 QEMU/KVM Graphical Virtual Machine (Xorg 1280x800 GUI)..."
 qemu-system-x86_64 \
-  -name "ZothOS-Lite v1.2 // Amnesic Monotone OS (GUI + RAM Overlay)" \
+  -name "ZothOS-Lite v1.3 // Amnesic Monotone OS (GUI + RAM Overlay)" \
   -enable-kvm \
   -cpu host \
   -smp 4 \
@@ -67,7 +68,7 @@ qemu-system-x86_64 \
 
 sleep 2
 VM_PID=$(cat "$PIDFILE")
-echo "[OK] ZothOS-Lite v1.1 Graphical VM online (PID: $VM_PID)"
+echo "[OK] ZothOS-Lite v1.3 Graphical VM online (PID: $VM_PID)"
 echo "     • Desktop Display : GTK Window on DISPLAY=$DISPLAY (1280x800 X11 GUI)"
 echo "     • VNC Endpoint    : 127.0.0.1:5905"
 echo "     • Serial Socket   : $SERIAL_SOCK"

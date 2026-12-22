@@ -13,7 +13,7 @@ Amnesic Debian 13 Live builder, ZothNet ephemeral privacy enclave, CLI/TUI suite
 
 | Models | Privacy enclave | Loopback daemon | Boot mode |
 | :---: | :--- | :---: | :--- |
-| 56 curated / 8 providers (`bin/zoth-lite-models`) | RAM Ed25519/X25519 `.zoth` · 3/5-hop Sphinx + chaff | `http://127.0.0.1:8145` (`server.js`, `PORT`, default `8145`) | `toram noswap`, zero host-disk mounts |
+| 58 curated / 9 providers (`bin/zoth-lite-models`) | RAM Ed25519/X25519 `.zoth` · 3/5-hop Sphinx + chaff | `http://127.0.0.1:8145` (`server.js`, `PORT`, default `8145`) | `toram noswap`, zero host-disk mounts |
 
 - **Web Desktop & Live Spec**: [https://zothos-lite.nullai.tech](https://zothos-lite.nullai.tech)
 - **Zoth Studio v2 Dossier**: [https://zoth.nullai.tech/tools/zothos-lite](https://zoth.nullai.tech/tools/zothos-lite)
@@ -42,6 +42,8 @@ Then, in a second terminal:
 ./bin/zothos-lite-tui --json
 ```
 
+The operator runbook is [docs/OPERATIONS.md](docs/OPERATIONS.md): daemon, `npm test`, ISO dry-run, and the QEMU scripts.
+
 ---
 
 ## Architecture
@@ -52,7 +54,7 @@ flowchart LR
     CLI["bin/zothos-lite<br/>+ zoth-lite-net / *"] --> Daemon
     MCP["bin/zoth_cot_mcp.py<br/>Model Context Protocol stdio"] --> Daemon
     Daemon --> Privacy["ZothNet Privacy Enclave<br/>RAM .zoth · 3/5-hop Sphinx"]
-    Daemon --> Models["56 models / 8 providers<br/>RAM key enclave"]
+    Daemon --> Models["58 models / 9 providers<br/>RAM key enclave"]
     Daemon --> Guard["Thermal guard 80C / 85C<br/>hwmon server-side"]
     Daemon --> ISO["build/build-zothos-lite-iso.sh<br/>Debian 13 toram noswap"]
     Daemon --> VM["vm/build-vm-image.sh<br/>vm/launch-vm.sh QEMU"]
@@ -80,16 +82,17 @@ ZothOS-Lite v1.3 (**Dual-Boot Sandbox & ZothNet Privacy Edition**) boots into vo
    - One-click **ROTATE IDENTITY / RAM SCRUB** (`POST /api/privacy/new-identity` and `zoth-lite-net new-identity`) zero-fills volatile scratch buffers, drops prior key references, rotates the ephemeral `.zoth` fingerprint, and audits zero disk trace.
 2. **Dual-boot sandbox & ISO readiness telemetry (`GET /api/sandbox/iso-readiness`)**:
    - Inspects `/mnt/zoth-dev` vs primary `/` mounts and free disk headroom, validates `/mnt/zoth-dev/iso-builds` writability and `build/build-zothos-lite-iso.sh` dry-run readiness, and confirms zero writes to primary `/`.
-3. **56 curated AI models across 8 providers (`bin/zoth-lite-models`)**:
+3. **58 curated AI models across 9 providers (`bin/zoth-lite-models`)**:
    - **Ollama Local** (10 models: `qwen2.5-coder:7b`, `qwen2.5-coder:32b`, `deepseek-r1:8b`, `deepseek-r1:14b`, `hermes3:8b`, `hermes3:70b`, `llama3.3:70b`, `llama3.2:3b`, `mistral-small:24b`, `phi4:14b`) targeting `127.0.0.1:11434` or a custom LAN host.
    - **Hermes / Nous Research** (5 models: `deepseek-flash`, `hermes-4-405b`, `hermes-3-llama-3.1-405b`, `hermes-3-llama-3.1-70b`, `hermes-3-llama-3.1-8b`).
+   - **AGY CLI** (`auth_mode: cli`, binary `agy`, 2 models: `gemini-4-neon-high`, `claude-sonnet-5-5-medium`). Sign in with `agy login`. The router calls `agy --model <id> --print <prompt> --output-format text` and does not pass a permission-skip flag. `--offline`, or a missing binary, stays in the RAM enclave.
    - **DeepSeek** (4 models: `deepseek-flash`, `deepseek-chat`, `deepseek-reasoner`, `deepseek-coder`).
    - **OpenRouter** (11 curated models + live catalog lookup), **OpenAI** (7 models), **Anthropic Claude** (6 models), **Google Gemini** (6 models), and **Groq LPU** (7 models).
    - **Volatile RAM Key Enclave**: `--set-key <provider>` writes `0600` key files only to `/run/user/$UID/zoth-keys.env` or `/dev/shm`, cleared on power-off unless exported via `--export-keys`.
 4. **First-boot onboarding (`bin/zoth-lite-welcome`)**: 5-chapter terminal walkthrough (`--all`, `--topic 1-5`, `--check`, `--interactive`) covering model/LAN setup, `toram noswap` RAM discharge behavior, modular package installation, ZothNet P2P messaging, and intentional external storage sync.
 5. **Intentional external persistence (`bin/zoth-lite-storage`)**: enumerates removable USB/NVMe partitions without touching internal host disks; `status`, `list`, `remotes`, `mount`, `unmount`, `sync` plus `SHA256SUMS.manifest.json` integrity manifests for external drives or `rclone` remotes.
 6. **Server-side hardware thermal guardrail (`server.js`)**: reads Linux `hwmon` package sensors and enforces `absoluteGuard: { throttleC: 80, pauseC: 85, enforced: "server-side" }` across `/api/status`, `/api/thermals`, `/api/system-status`, `/api/vaelor/dashboard`, `/api/privacy/status`, `/api/sandbox/iso-readiness`, and `POST /api/vaelor/mine` (even when `force: true` is supplied).
-7. **Browser workstation (`public/index.html` on `:8145`)**: monotone desktop shell bundling the ZothNet Privacy & Sandbox Enclave panel, 56-model agent runner, ZothNet P2P cold-signer, frame-accurate video/audio spectrum inspector, uncompressed RAM image inspector, client-side CRC-32 PKZIP packager, and Zoth-CoT thought DAG explorer.
+7. **Browser workstation (`public/index.html` on `:8145`)**: monotone desktop shell bundling the ZothNet Privacy & Sandbox Enclave panel, 58-model agent runner, ZothNet P2P cold-signer, frame-accurate video/audio spectrum inspector, uncompressed RAM image inspector, client-side CRC-32 PKZIP packager, and Zoth-CoT thought DAG explorer.
 
 ---
 
@@ -102,7 +105,7 @@ Every binary supports `--help` and `--json`.
 | CLI | `./bin/zothos-lite --help` / `--status` / `--models` / `--providers` / `--json` | System & workstation overview (`usage: zothos-lite`) |
 | CLI | `./bin/zoth-lite-net status` / `circuit --hops 3\|5` / `new-identity` / `--json` | Tor-grade RAM `.zoth` identity, 3/5-hop Sphinx circuit & RAM scrub |
 | CLI | `./bin/zothos-lite-tui --status` / `--json` / `--benchmark` | Amnesic monotone Braille TUI telemetry |
-| CLI | `./bin/zoth-lite-models --providers` / `--list` / `--status` / `--test` / `--run MODEL PROMPT` / `--json` | 56-model / 8-provider router & volatile RAM key enclave |
+| CLI | `./bin/zoth-lite-models --providers` / `--list` / `--status` / `--test` / `--run MODEL PROMPT` / `--json` | 58-model / 9-provider router & volatile RAM key enclave |
 | CLI | `./bin/zoth-lite-welcome --all` / `--topic models` / `--check` / `--json` | 5-chapter first-boot operator guide |
 | CLI | `./bin/zoth-lite-storage status` / `list` / `remotes` / `mount` / `unmount` / `sync` / `--json` | Removable USB/NVMe & cloud persistence manager |
 | CLI | `./bin/zoth-lite-pkg status` / `list` / `install` / `pull` / `purge` / `--json` | On-demand modular tool installer |
@@ -113,7 +116,7 @@ Every binary supports `--help` and `--json`.
 | `GET` | `/api/privacy/status` | Volatile RAM `.zoth` identity fingerprint, 3/5-hop Sphinx + chaff posture, zero-disk-trace audit, RAM headroom, `/mnt/zoth-dev` sandbox info |
 | `POST` | `/api/privacy/new-identity` | Zero-scrub volatile RAM buffers, rotate Ed25519/X25519 `.zoth` identity, optionally switch 3/5-hop circuit posture |
 | `GET` | `/api/sandbox/iso-readiness` | `/mnt/zoth-dev/iso-builds` status, sandbox vs `/` disk headroom, `build-zothos-lite-iso.sh` dry-run readiness, zero-write primary confirmation |
-| `GET` / `POST` | `/api/agent/providers`, `/api/agent/chat` | 8-provider / 56-model catalog and chat dispatch |
+| `GET` / `POST` | `/api/agent/providers`, `/api/agent/chat` | 9-provider / 58-model catalog and chat dispatch |
 | `GET` / `POST` | `/api/cot/state`, `/api/cot/pin`, `/api/cot/recall` | Zoth-CoT working memory inspection, fact pinning (`IDENTITY`, `MISSION`, `MEMORY`, `ARSENAL`), and recall |
 | `POST` | `/api/crypto/cold-sign`, `/api/ghostbyte/strip` | Offline payload signing and metadata/EXIF scrubbing |
 | `GET` / `POST` | `/api/vaelor/dashboard`, `/api/vaelor/mine` | Thermal-gated Proof-of-Useful-Work telemetry and block submission |
@@ -163,7 +166,7 @@ zothos-lite/
 │   ├── zothos-lite           # system & workstation CLI
 │   ├── zoth-lite-net         # Tor-grade RAM .zoth privacy enclave & Sphinx circuit CLI
 │   ├── zothos-lite-tui       # Braille TUI
-│   ├── zoth-lite-models      # 56-model / 8-provider router + RAM key enclave
+│   ├── zoth-lite-models      # 58-model / 9-provider router + RAM key enclave
 │   ├── zoth-lite-welcome     # 5-chapter first-boot guide
 │   ├── zoth-lite-storage     # external USB/NVMe + rclone sync
 │   ├── zoth-lite-pkg         # modular tool installer

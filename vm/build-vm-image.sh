@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# ZOTHOS-LITE v1.2 // AMNESIC MONOTONE VM & BOOTABLE ISO BUILDER (GUI + CLI)
+# ZOTHOS-LITE v1.3 // AMNESIC MONOTONE VM & BOOTABLE ISO BUILDER (GUI + CLI)
 # Builds:
 #   1. ${ZOTHOS_LITE_DIR:-$(pwd)}/vm/initrd-zothos-lite.img
-#   2. ${ZOTHOS_LITE_DIR:-$(pwd)}/vm/zothos-lite-1.2-amd64.iso
+#   2. ${ZOTHOS_LITE_DIR:-$(pwd)}/vm/zothos-lite-1.3.0-monotone-amd64.iso
 # Boots Linux 6.12 -> Amnesic RAM OverlayFS -> Xorg :0 (1280x800) -> ZothOS-Lite GUI!
 # ==============================================================================
 set -euo pipefail
@@ -15,7 +15,7 @@ KVER="6.12.107+deb13-amd64"
 KERNEL="/boot/vmlinuz-$KVER"
 [ ! -f "$KERNEL" ] && KERNEL="/boot/vmlinuz"
 
-echo "[::] Building ZothOS-Lite v1.2 Amnesic Monotone RAM Initramfs (with GUI X11/DRM/9p/OverlayFS) & ISO..."
+echo "[::] Building ZothOS-Lite v1.3 Amnesic Monotone RAM Initramfs (with GUI X11/DRM/9p/OverlayFS) & ISO..."
 rm -rf "$ROOTFS" "$ISO_ROOT"
 mkdir -p "$ROOTFS"/{bin,sbin,usr/bin,usr/sbin,usr/local/bin,etc/zoth-lite,proc,sys,dev,tmp,run,var/lib/zoth-lite/pulled,root,lib/x86_64-linux-gnu,lib64,lib/modules,mnt/lower,mnt/ram,mnt/newroot}
 
@@ -92,7 +92,7 @@ EOF
 
 cat > "$ROOTFS/etc/zoth-lite/release" << 'EOF'
 DISTRO="ZothOS-Lite"
-VERSION="1.2-MONOTONE"
+VERSION="1.3-MONOTONE"
 CODENAME="AMNESIC-MONOTONE"
 BOOT_MODE="toram noswap slab_nomerge init_on_alloc=1 init_on_free=1"
 PALETTE="Paper Ivory (#F7F7F4) + Black Ink (#000000) + Bayer Dither + U+2800 Braille"
@@ -123,7 +123,7 @@ arg="${2:-}"
 case "$cmd" in
   status)
     echo "+----------------------------------------------------------------------------+"
-    echo "| [::] ZOTHOS-LITE v1.1 // AMNESIC 1-BIT MONOTONE PACKAGE MANAGER            |"
+    echo "| [::] ZOTHOS-LITE v1.3 // AMNESIC 1-BIT MONOTONE PACKAGE MANAGER            |"
     echo "+----------------------------------------------------------------------------+"
     echo "| Boot Mode   : toram noswap (100% Volatile RAM tmpfs - Zero Disk)           |"
     echo "| Spoofed MAC : 02:42:ac:11:00:7f  |  Kernel: $(uname -sr | cut -c1-28) |"
@@ -340,7 +340,7 @@ if mount -t 9p -o trans=virtio,version=9p2000.L,msize=524288,cache=none,ro hostf
     mount -t tmpfs -o size=256M tmpfs /mnt/newroot/run 2>/dev/null || true
     mount -t tmpfs -o size=128M tmpfs /mnt/newroot/var/log 2>/dev/null || true
 
-    # Copy our ZothOS-Lite CLI tools and embedded v1.1 app into the RAM overlay
+    # Copy our ZothOS-Lite CLI tools and embedded v1.3 app into the RAM overlay
     cp -f /usr/local/bin/zoth* /mnt/newroot/usr/local/bin/ 2>/dev/null || true
     cp -rf /var/lib/zoth-lite/* /mnt/newroot/var/lib/zoth-lite/ 2>/dev/null || true
     mkdir -p /mnt/newroot/usr/local/share/zoth-lite
@@ -361,7 +361,7 @@ SYSTEMD_IGNORE_CHROOT=1 udevadm trigger --type=devices --action=add 2>/dev/null 
 for f in /sys/class/input/*/uevent; do echo add > "$f" 2>/dev/null || true; done
 SYSTEMD_IGNORE_CHROOT=1 udevadm settle --timeout=3 2>/dev/null || true
 
-# Start ZothOS-Lite v1.1 daemon inside the VM on 127.0.0.1:8145
+# Start ZothOS-Lite v1.3 daemon inside the VM on 127.0.0.1:8145
 ZOTH_APP_DIR=""
 for cand in "/opt/zothos-lite" "/usr/local/share/zoth-lite/app"; do
   if [ -n "$cand" ] && [ -f "$cand/server.js" ]; then ZOTH_APP_DIR="$cand"; break; fi
@@ -431,7 +431,7 @@ google-chrome \
 GUISCRIPT
     chmod +x /mnt/newroot/tmp/start-zoth-gui.sh
 
-    echo "[::] Starting ZothOS-Lite v1.1 1-Bit Black & White X11 Graphical Desktop inside QEMU/KVM VM..." > /dev/ttyS0
+    echo "[::] Starting ZothOS-Lite v1.3 1-Bit Black & White X11 Graphical Desktop inside QEMU/KVM VM..." > /dev/ttyS0
     chroot /mnt/newroot /tmp/start-zoth-gui.sh &
 
     # Run interactive root shell on Serial console (/dev/ttyS0) inside the RAM overlay chroot
@@ -460,7 +460,7 @@ echo "[::] Packing $VM_DIR/initrd-zothos-lite.img..."
 (cd "$ROOTFS" && find . -print0 | cpio --null -ov --format=newc 2>/dev/null | gzip -6 > "$VM_DIR/initrd-zothos-lite.img")
 ls -lh "$VM_DIR/initrd-zothos-lite.img"
 
-# 7. Build bootable GRUB ISO (zothos-lite-1.2-amd64.iso + compatibility symlink zothos-lite-1.0-amd64.iso)
+# 7. Build bootable GRUB ISO (zothos-lite-1.3.0-monotone-amd64.iso)
 mkdir -p "$ISO_ROOT/boot/grub"
 cp "$KERNEL" "$ISO_ROOT/boot/vmlinuz"
 cp "$VM_DIR/initrd-zothos-lite.img" "$ISO_ROOT/boot/initrd.img"
@@ -471,15 +471,14 @@ set default=0
 set menu_color_normal=white/black
 set menu_color_highlight=black/white
 
-menuentry "ZothOS-Lite v1.2 // Amnesic Monotone GUI + 56-Model AI CLI (toram noswap)" {
+menuentry "ZothOS-Lite v1.3 // Amnesic Monotone GUI + 56-Model AI CLI (toram noswap)" {
     linux /boot/vmlinuz toram noswap slab_nomerge init_on_alloc=1 init_on_free=1 console=tty0 console=ttyS0,115200n8
     initrd /boot/initrd.img
 }
 EOF
 
-echo "[::] Building bootable ISO $VM_DIR/zothos-lite-1.2-amd64.iso..."
-grub-mkrescue -o "$VM_DIR/zothos-lite-1.2-amd64.iso" "$ISO_ROOT" 2>/dev/null
-ln -sf "zothos-lite-1.2-amd64.iso" "$VM_DIR/zothos-lite-1.0-amd64.iso"
+echo "[::] Building bootable ISO $VM_DIR/zothos-lite-1.3.0-monotone-amd64.iso..."
+grub-mkrescue -o "$VM_DIR/zothos-lite-1.3.0-monotone-amd64.iso" "$ISO_ROOT" 2>/dev/null
 rm -rf "$ROOTFS" "$ISO_ROOT"
-ls -lh "$VM_DIR/zothos-lite-1.2-amd64.iso"
-echo "[OK] ZothOS-Lite v1.2 GUI Bootable ISO & Initramfs ready."
+ls -lh "$VM_DIR/zothos-lite-1.3.0-monotone-amd64.iso"
+echo "[OK] ZothOS-Lite v1.3 GUI Bootable ISO & Initramfs ready."

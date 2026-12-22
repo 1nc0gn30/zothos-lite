@@ -99,7 +99,7 @@ CODENAME="DUAL-BOOT-SANDBOX-PRIVACY"
 BASE="Debian 13 (Trixie) Live amd64"
 BOOT_MODE="toram noswap slab_nomerge init_on_alloc=1 init_on_free=1"
 PALETTE="Paper Ivory (#F7F7F4) + Black Ink (#000000) + Bayer Dither + U+2800 Braille"
-AI_MODELS="56 Curated Models Across 8 Providers (OpenRouter, OpenAI, Anthropic, Gemini, DeepSeek, xAI, Groq, Ollama/LAN)"
+AI_MODELS="56 Curated Models Across 8 Providers (Ollama Local, Hermes / Nous Research, DeepSeek, OpenRouter, OpenAI, Anthropic Claude, Google Gemini, Groq LPU)"
 EOF
 
   # 3. X11 / VM Cursor Visibility Hardening (linux-iso-desktop-hardening invariant)
@@ -121,7 +121,7 @@ EOF
 
   # 4. 1:1 Tails-Style Amnesic Monotone GTK3, Openbox & Terminal Theme (#F7F7F4 / #000000 / 2px Borders)
   cat > "${CHROOT_INC}/etc/gtk-3.0/gtk.css" << 'EOF'
-/* ZothOS-Lite v1.2 — Tails-Style Amnesic Monotone GTK3 Theme */
+/* ZothOS-Lite v1.3 — Tails-Style Amnesic Monotone GTK3 Theme */
 @define-color theme_bg_color #F7F7F4;
 @define-color theme_fg_color #000000;
 @define-color theme_base_color #FFFFFF;
@@ -227,7 +227,7 @@ EOF
   <rect x="660" y="420" width="600" height="240" fill="#FFFFFF" stroke="#000000" stroke-width="4"/>
   <rect x="668" y="428" width="600" height="240" fill="none" stroke="#000000" stroke-width="2"/>
   <rect x="660" y="420" width="600" height="44" fill="#000000"/>
-  <text x="684" y="449" font-family="monospace" font-size="18" font-weight="bold" fill="#F7F7F4">ZOTHOS-LITE v1.2 // AMNESIC MONOTONE OS</text>
+  <text x="684" y="449" font-family="monospace" font-size="18" font-weight="bold" fill="#F7F7F4">ZOTHOS-LITE v1.3 // AMNESIC MONOTONE OS</text>
   <text x="684" y="505" font-family="monospace" font-size="28" font-weight="bold" fill="#000000">⣿⣿⣿⣿⣿⣿⣿⣿ TORAM • NOSWAP ⣿⣿⣿⣿⣿⣿⣿⣿</text>
   <text x="684" y="550" font-family="monospace" font-size="16" fill="#262624">56 AI Models • 8 Providers • ZothNet P2P • Zero Disk Trace</text>
   <text x="684" y="592" font-family="monospace" font-size="15" fill="#5A5A54">Run `zoth-lite-welcome` or open http://127.0.0.1:8145</text>
@@ -248,7 +248,7 @@ EOF
   cat > "${CHROOT_INC}/usr/local/bin/zothnet" << 'EOF'
 #!/usr/bin/env python3
 """
-zothnet — ZothOS-Lite v1.2 Encrypted P2P LAN & Mesh Node CLI
+zothnet — ZothOS-Lite v1.3 Encrypted P2P LAN & Mesh Node CLI
 Supports: zothnet status | zothnet peers | zothnet chat <peer> [message] | --json
 Engineered by 1nc0gn30 (@1nc0gn30) • NullAI Platform
 """
@@ -257,7 +257,7 @@ import argparse, hashlib, json, os, socket, sys, time
 NODE_ID = "zoth-" + hashlib.sha256(socket.gethostname().encode()).hexdigest()[:10]
 
 def main():
-    ap = argparse.ArgumentParser(description="ZothNet P2P Encrypted Mesh CLI (ZothOS-Lite v1.2)")
+    ap = argparse.ArgumentParser(description="ZothNet P2P Encrypted Mesh CLI (ZothOS-Lite v1.3)")
     ap.add_argument("cmd", nargs="?", default="status", choices=["status", "peers", "chat"])
     ap.add_argument("peer", nargs="?", help="Peer callsign or node ID for chat")
     ap.add_argument("message", nargs="*", help="Encrypted message payload")
@@ -328,9 +328,9 @@ EOF
   cat > "${CHROOT_INC}/etc/xdg/autostart/zoth-lite-welcome.desktop" << 'EOF'
 [Desktop Entry]
 Type=Application
-Name=ZothOS-Lite v1.2 Welcome & Onboarding
+Name=ZothOS-Lite v1.3 Welcome & Onboarding
 Comment=First-boot guide: 56 AI Models, RAM-Only Shutdown Hygiene, ZothNet P2P & External Storage
-Exec=xfce4-terminal --title="ZothOS-Lite v1.2 Onboarding Guide" -e "bash -lc 'zoth-lite-welcome --all; exec bash'"
+Exec=xfce4-terminal --title="ZothOS-Lite v1.3 Onboarding Guide" -e "bash -lc 'zoth-lite-welcome --all; exec bash'"
 Terminal=false
 Categories=System;Security;
 EOF
