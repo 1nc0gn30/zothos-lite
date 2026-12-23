@@ -899,6 +899,10 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = urlObj.pathname;
 
+  if ((pathname === '/health' || pathname === '/api/health') && req.method === 'GET') {
+    return sendJson(req, res, 200, { ok: true, service: 'zothos-lite', version: '1.3.0', port: PORT });
+  }
+
   if (pathname === '/api/status' && req.method === 'GET') {
     return sendJson(req, res, 200, buildSnapshot());
   }
